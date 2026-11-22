@@ -1,6 +1,7 @@
 const UserNotification = require("../models/UserNotification");
 const User = require("../models/User");
 const { sendToTokens } = require("../services/push.service");
+const { publishNotifications } = require("../services/realtime.service");
 
 // Generic per-user notification creator, mirroring
 // notifyAdmins.middleware.js's shape but for arbitrary
@@ -24,6 +25,9 @@ const { sendToTokens } = require("../services/push.service");
 //                    adds no new row and sends no new push
 //   inApp: false     push only, no row in the notification list (new messages: they show on the
 //                    Messages screen, not in the bell list)
+//
+// People who have the app open also get the notification live (Socket.IO, services/realtime.service.js),
+// only for rows that were really created. The live part is fire-and-forget: it can never slow down or fail this.
 async function notifyUsers({
   recipientIds,
   type,
@@ -55,23 +59,33 @@ async function notifyUsers({
       postId: postId || null,
     });
 
+    // Who really got a new row (for the live channel below).
+    let created = [];
+
     if (inApp && dedupe) {
       // Only the people this is genuinely new for get the push below.
       const fresh = [];
       for (const recipientId of uniqueIds) {
         // The fields in the filter are inserted by the upsert itself; the rest go in $setOnInsert.
         const { recipientId: _r, type: _t, actorId: _a, postId: _p, ...rest } = row(recipientId);
+        const createdAt = new Date();
         const result = await UserNotification.updateOne(
           { recipientId, type, actorId: actorId || null, postId: postId || null },
-          { $setOnInsert: { ...rest, read: false, createdAt: new Date() } },
+          { $setOnInsert: { ...rest, read: false, createdAt } },
           { upsert: true }
         );
-        if (result && result.upsertedCount > 0) fresh.push(recipientId);
+        if (result && result.upsertedCount > 0) {
+          fresh.push(recipientId);
+          created.push({ recipientId, id: result.upsertedId || null, createdAt: createdAt.toISOString() });
+        }
       }
       uniqueIds = fresh;
       if (uniqueIds.length === 0) return;
     } else if (inApp) {
-      await UserNotification.insertMany(uniqueIds.map(row));
+      const docs = await UserNotification.insertMany(uniqueIds.map(row));
+      created = Array.isArray(docs) && docs.length > 0
+        ? docs.map((d) => ({ recipientId: String(d.recipientId), id: d._id || null, createdAt: d.createdAt ? new Date(d.createdAt).toISOString() : undefined }))
+        : uniqueIds.map((recipientId) => ({ recipientId }));
     }
 
     // Real OS-level push, in addition to the in-app UserNotification
@@ -87,6 +101,11 @@ async function notifyUsers({
       body: message,
       data: { type, link, ...(context.courseId ? { courseId: context.courseId } : {}) },
     }).catch(() => {});
+
+    // Live, for people who have the app open right now. Never awaited, never throws.
+    if (created.length > 0) {
+      publishNotifications({ created, row: { type, title, message, link, actorId: actorId || null } });
+    }
   } catch (error) {
     console.error("✗ Failed to notify user(s):", error.message);
   }

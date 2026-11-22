@@ -3,6 +3,7 @@ const UserNotification = require("../models/UserNotification");
 const User = require("../models/User");
 const { attachActors } = require("../services/notificationActors");
 const { normalizeCategory, typeFilter, countsByCategory } = require("../utils/notification.rules");
+const { publishCounts } = require("../services/realtime.service");
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -66,6 +67,7 @@ exports.markNotificationRead = async (req, res) => {
       return res.status(404).json({ status: "error", message: "Notification not found" });
     }
 
+    publishCounts(req.user.id); // the badge on their other open devices
     res.status(200).json({ status: "success", data: notification });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error updating notification: " + error.message });
@@ -80,6 +82,7 @@ exports.markAllRead = async (req, res) => {
       { recipientId: req.user.id, read: false, type: typeFilter(req.query.category) },
       { read: true }
     );
+    publishCounts(req.user.id);
     res.status(200).json({ status: "success", message: "All notifications marked read" });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error updating notifications: " + error.message });

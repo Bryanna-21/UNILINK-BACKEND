@@ -12,6 +12,7 @@ const universityLock = require("../utils/universityLock.rules");
 const academicProfile = require("../utils/academicProfile.rules");
 const Course = require("../models/Course");
 const { uploadBufferToCloudinary } = require("../config/cloudinary");
+const { dropSockets } = require("../services/realtime.service");
 
 exports.getMyPortfolio = async (req, res) => {
   try {
@@ -475,6 +476,7 @@ exports.deleteMyAccount = async (req, res) => {
     user.deletedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    dropSockets(user._id);
 
     res.status(200).json({ status: "success", message: "Account deleted" });
   } catch (error) {

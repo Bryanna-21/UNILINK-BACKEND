@@ -18,6 +18,7 @@ const Announcement = require("../models/Announcement");
 const AuditLog = require("../models/AuditLog");
 const EmergencyReport = require("../models/EmergencyReport");
 const { notifyAudienceInBackground } = require("../services/audience.notify");
+const { dropSockets } = require("../services/realtime.service");
 const {
   GLOBAL, escapeRegex, clampInt, cleanText, isValidEmail,
   resolveUniversity, scopeFilter, inScope, canPostGlobal, isUnassigned,
@@ -219,6 +220,7 @@ exports.removeLecturer = wrap(async (req, res, actor) => {
   if (!target) return;
   if (!target.removedAt) {
     await User.updateOne({ _id: target._id }, { $set: { removedAt: new Date() }, $inc: { tokenVersion: 1 } });
+    dropSockets(target._id);
     await audit(actor, "LECTURER_REMOVE", "User", target._id, { email: target.email });
   }
   res.json({ status: "success", message: "Lecturer removed." });

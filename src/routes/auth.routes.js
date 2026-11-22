@@ -12,6 +12,7 @@ const { logoutEverywhere } = require("../services/sessionService");
 const { notifyPasswordChanged } = require("../services/securityNotice");
 const { authLimits } = require("../middleware/rateLimit.middleware");
 const { isObjectIdString, isOtpCode } = require("../utils/authInput");
+const { dropSockets } = require("../services/realtime.service");
 
 // Kept as the single source of truth for valid roles across the app
 // (used by scripts/seedAdmin.js). Not used to trust a client-supplied
@@ -643,6 +644,7 @@ router.post("/confirm-password-change", authMiddleware, authLimits.passwordChang
     // the new password). Before, a stolen session survived a password change.
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    dropSockets(user._id);
 
     // Tell the owner by email (best effort), so a change they did not make cannot go unnoticed.
     notifyPasswordChanged({ user, send: sendNoticeEmail });
@@ -668,6 +670,7 @@ router.post("/logout-all", authMiddleware, authLimits.passwordChange, async (req
   try {
     const result = await logoutEverywhere({ User }, req.user.id);
     if (!result.ok) return res.status(404).json({ status: "error", message: "Account not found" });
+    dropSockets(req.user.id);
     return res.status(200).json({ status: "success", message: "You have been signed out of all devices." });
   } catch (error) {
     return res.status(500).json({ status: "error", message: "Error signing out: " + error.message });
@@ -760,6 +763,7 @@ router.post("/reset-password", authLimits.resetFlood, authLimits.resetPassword, 
     user.password = await bcryptjs.hash(newPassword, 10);
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    dropSockets(user._id);
     notifyPasswordChanged({ user, send: sendNoticeEmail });
 
     res.status(200).json({
