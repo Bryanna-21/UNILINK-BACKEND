@@ -97,6 +97,8 @@ const contentLimits = {
   follow: rateLimit({ name: "follow", windowMs: HOUR, max: 120, keys: (req) => [user(req)], message: "You are following people very quickly. Please wait a while." }),
   message: rateLimit({ name: "message", windowMs: 5 * MIN, max: 120, keys: (req) => [user(req)], message: "You are sending messages very quickly. Please slow down for a few minutes." }),
   community: rateLimit({ name: "community", windowMs: HOUR, max: 30, keys: (req) => [user(req)], message: "You are creating things very quickly. Please wait a while." }),
+  // "Report a problem": 5 an hour is far above honest use and stops a script filling the admins' inbox.
+  feedback: rateLimit({ name: "feedback", windowMs: HOUR, max: 5, keys: (req) => [user(req)], message: "You have sent several reports in the last hour. Please try again a little later." }),
   // An emergency alert must never be blocked by a limit that a real emergency could hit: 10 an hour is far above any
   // real use and only stops a script sending hundreds of texts at your expense.
   emergency: rateLimit({ name: "emergency", windowMs: HOUR, max: 10, keys: (req) => [user(req)], message: "Emergency alerts were sent several times in the last hour. If you are still in danger, call the emergency number directly." }),

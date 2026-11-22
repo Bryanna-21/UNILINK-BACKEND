@@ -33,6 +33,10 @@ test("posting, liking, resharing and commenting are limited per person", () => {
   expectLimit(posts, "post", "/:id/comments", "comment");
 });
 
+test("report a problem is limited per person: 5 an hour, after sign-in, before the controller", () => {
+  expectLimit(require("../src/routes/feedback.routes"), "post", "/", "feedback");
+});
+
 test("following and sending messages are limited per person", () => {
   expectLimit(follow, "post", "/:userId", "follow");
   expectLimit(messages, "post", "/:conversationId/messages", "message");

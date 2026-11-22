@@ -19,7 +19,7 @@ test("env overrides reach the config, and nothing but flags and limits is expose
   const c = buildConfig({ FEATURE_ONBOARDING: "false", FEATURE_CALLS: "true", SECRET: "x", JWT_SECRET: "y" });
   assert.equal(c.features.onboarding, false);
   assert.equal(c.features.calls, true);
-  assert.deepEqual(Object.keys(c).sort(), ["app", "features", "limits", "version"]);
+  assert.deepEqual(Object.keys(c).sort(), ["app", "comingSoon", "features", "limits", "version"]);
   assert.ok(!JSON.stringify(c).includes("SECRET"));
 });
 
@@ -49,4 +49,55 @@ test("app update settings: malformed versions and non-https links are dropped", 
 
 test("app update message is capped", () => {
   assert.equal(buildConfig({ APP_UPDATE_MESSAGE: "x".repeat(500) }).app.message.length, 200);
+});
+
+// ── "Coming soon" ──
+const { DEFAULT_COMING_SOON, cleanComingSoon } = require("../src/utils/config.rules");
+
+test("coming soon: unset gives the default list, every item complete and with no invented dates", () => {
+  const list = buildConfig({}).comingSoon;
+  assert.equal(list.length, DEFAULT_COMING_SOON.length);
+  for (const item of list) {
+    assert.match(item.key, /^[a-z0-9-]{1,32}$/);
+    assert.ok(item.title && item.description && item.icon);
+    assert.equal(item.eta, null);
+  }
+  assert.equal(new Set(list.map((i) => i.key)).size, list.length);
+});
+
+test("coming soon: the setting replaces the list; [] hides it; a typo or a non-list falls back to the default", () => {
+  const one = JSON.stringify([{ key: "calls", title: "Calls", description: "Soon.", icon: "call", eta: "Next term" }]);
+  assert.deepEqual(buildConfig({ COMING_SOON_JSON: one }).comingSoon, [{ key: "calls", title: "Calls", description: "Soon.", icon: "call", eta: "Next term" }]);
+  assert.deepEqual(buildConfig({ COMING_SOON_JSON: "[]" }).comingSoon, []);
+  for (const bad of ["not json", "{\"a\":1}", "\"text\"", "null", "5"]) assert.equal(buildConfig({ COMING_SOON_JSON: bad }).comingSoon.length, DEFAULT_COMING_SOON.length, bad);
+  assert.equal(buildConfig({ COMING_SOON_JSON: "   " }).comingSoon.length, DEFAULT_COMING_SOON.length);
+});
+
+test("coming soon: text is plain and capped, items without a title or a usable key are cleaned or dropped, and there are at most 12", () => {
+  const long = "x".repeat(500);
+  const out = cleanComingSoon([
+    { title: "A\u0000B\nC", description: long, icon: "Bad Icon!", eta: long, key: "../x" },
+    { title: "   " },
+    { description: "no title" },
+    "a string",
+    null,
+    [1],
+    { key: "same", title: "One" },
+    { key: "same", title: "Two" },
+  ]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].title, "A B C");
+  assert.equal(out[0].description.length, 200);
+  assert.equal(out[0].eta.length, 30);
+  assert.equal(out[0].icon, "sparkles");
+  assert.match(out[0].key, /^[a-z0-9-]+$/);
+  assert.equal(out[1].key, "same");
+  assert.equal(cleanComingSoon(Array.from({ length: 40 }, (_, i) => ({ key: "k" + i, title: "T" + i }))).length, 12);
+  assert.deepEqual(cleanComingSoon("nope"), []);
+});
+
+test("coming soon: markup is kept as harmless text, never interpreted by the server", () => {
+  const [item] = cleanComingSoon([{ title: "<img src=x onerror=alert(1)>", description: "<script>x</script>" }]);
+  assert.equal(item.title, "<img src=x onerror=alert(1)>");
+  assert.ok(JSON.stringify(buildConfig({ COMING_SOON_JSON: JSON.stringify([{ title: "t" }]) })).includes("comingSoon"));
 });
