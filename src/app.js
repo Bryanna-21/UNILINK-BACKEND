@@ -134,6 +134,8 @@ app.use("/api/admin/moderation", moderationAdminRoutes);
 app.use("/api/admin/moderation", enforcementAdminRoutes);
 app.use("/api/admin/options", adminOptionsRoutes);
 app.use("/api/admin/opportunities", adminOpportunitiesRoutes);
+app.use("/api/admin/feedback", require("./routes/adminFeedback.routes"));
+app.use("/api/feedback", require("./routes/feedback.routes"));
 app.use("/api/opportunities", opportunitiesRoutes);
 app.use("/api/admin/timetables", schoolTimetableAdminRoutes);
 app.use("/api/school-timetables", schoolTimetableRoutes);

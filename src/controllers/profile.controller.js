@@ -11,7 +11,9 @@ const University = require("../models/University");
 const universityLock = require("../utils/universityLock.rules");
 const academicProfile = require("../utils/academicProfile.rules");
 const Course = require("../models/Course");
+const Feedback = require("../models/Feedback");
 const { uploadBufferToCloudinary } = require("../config/cloudinary");
+const { dropSockets } = require("../services/realtime.service");
 
 exports.getMyPortfolio = async (req, res) => {
   try {
@@ -459,6 +461,10 @@ exports.deleteMyAccount = async (req, res) => {
       return res.status(400).json({ status: "error", message: "Incorrect password" });
     }
 
+    // Problem reports are erased, not anonymised (what people type into them can identify them). Done first: if it
+    // fails the request fails and can be repeated, so the Privacy Notice's promise is never broken quietly.
+    await Feedback.deleteMany({ userId: String(user._id) });
+
     user.name = "Deleted User";
     user.email = `deleted+${user._id}@deleted.unilink.invalid`;
     user.password = await bcryptjs.hash(crypto.randomBytes(32).toString("hex"), 10);
@@ -475,6 +481,7 @@ exports.deleteMyAccount = async (req, res) => {
     user.deletedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    dropSockets(user._id);
 
     res.status(200).json({ status: "success", message: "Account deleted" });
   } catch (error) {

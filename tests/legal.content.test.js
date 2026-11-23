@@ -99,3 +99,26 @@ test("what deletion leaves behind is stated: username and academic details stay,
 test("only the mobile app can delete an account today, and the notice says so", () => {
   assert.match(sectionText("deletion"), /website does not have this option yet/);
 });
+
+// ── problem reports (added with version 1.1) ──
+test("problem reports: the notice says what is stored, and it matches the Feedback model", () => {
+  const model = read("src/models/Feedback.js");
+  for (const field of ["userId", "universityId", "message", "category", "appVersion", "screen", "userAgent"]) assert.match(model, new RegExp(field), field);
+  const collect = sectionText("collect");
+  assert.match(collect, /Problem reports/);
+  for (const word of ["what you write", "your account and university", "app version", "device or browser", "name of the screen"]) assert.ok(collect.includes(word), word);
+  assert.match(sectionText("why"), /Problem reports/);
+  assert.match(sectionText("sharing"), /Problem reports/);
+  assert.match(sectionText("retention"), /Problem reports are kept until you delete your account/);
+});
+test("problem reports: account deletion erases them first, and the notice says so", () => {
+  assert.match(del, /Feedback\.deleteMany\(\{ userId: String\(user\._id\) \}\)/, "deleteMyAccount no longer erases problem reports: update the notice");
+  assert.ok(del.indexOf("Feedback.deleteMany") < del.indexOf("user.save()"), "erased before the account is changed, so a failure can be repeated");
+  const erased = sectionText("deletion").split("What stays")[0];
+  assert.match(erased, /Problem reports you sent are deleted/);
+});
+test("the notice version was bumped for the problem-report change", () => {
+  assert.notEqual(notice.version, "1.0");
+  assert.equal(notice.version, "1.1");
+  assert.equal(notice.effectiveDate, "2026-11-22");
+});

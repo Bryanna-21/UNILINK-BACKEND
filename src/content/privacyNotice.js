@@ -14,8 +14,8 @@
 // Block types: { p: "paragraph" } or { ul: ["item", ...] }.
 
 module.exports = {
-  version: "1.0",
-  effectiveDate: "2026-10-24",
+  version: "1.1",
+  effectiveDate: "2026-11-22",
   title: "UniLink Privacy Notice",
   intro:
     "This notice explains, in plain language, what personal information UniLink handles, why, who can see it, who helps us " +
@@ -42,6 +42,7 @@ module.exports = {
         { p: "Safety features: if you add trusted contacts, we store each contact’s name, phone number and relationship to you. If you send an emergency or help report, we store its type, your message, the location you type in, and the notes and actions of the staff who handle it. UniLink does not read your device’s GPS location." },
         { p: "Moderation: reports you make, reports made about your content, the actions taken, and which version of the Community Standards you accepted." },
         { p: "Your device and sessions: on the mobile app, a push-notification token and a login session kept in your phone’s secure storage; the app also keeps a temporary offline copy of some screens on your phone so they still show without signal. On the website, your login session is kept in your browser’s local storage." },
+        { p: "Problem reports: if you send a problem report or an idea from the app or the website, we store what you write, the kind of report you chose, your account and university, and what the app adds by itself: the app version, the type of device or browser, and the name of the screen you were on." },
         { p: "A record of this notice: which version you confirmed you had read, when, and whether it was on the website or the app." },
         { p: "What we do not collect: UniLink does not currently use third-party analytics or advertising trackers, and the app does not ask for access to your contacts or your device’s GPS location." },
       ],
@@ -55,6 +56,7 @@ module.exports = {
           "Keeping UniLink secure and safe (preventing abuse, handling reports, enforcing the Community Standards): because it is necessary to protect you, other people and the service.",
           "Notifications: only if you allow them on your phone. You can switch them off in your phone’s settings at any time.",
           "Emergency alerts to your trusted contacts: only when you trigger an alert, because you have asked us to.",
+          "Problem reports: only when you send one, because you have asked us to look into it and to improve UniLink.",
           "The AI assistant: only when you choose to use it.",
           "Meeting legal obligations: where the law requires us to keep or share information.",
         ] },
@@ -63,7 +65,7 @@ module.exports = {
     {
       id: "sharing", number: 4, title: "Who can see your information",
       blocks: [
-        { p: "People at your university can see what you choose to share on UniLink, such as your name, role, profile photo, posts and comments. Messages are visible to the people in the conversation. Emergency and help reports are visible to the staff authorised to handle them, and the most sensitive kinds are restricted further. Administrators can see the account information and reports they need to run UniLink and keep it safe." },
+        { p: "People at your university can see what you choose to share on UniLink, such as your name, role, profile photo, posts and comments. Messages are visible to the people in the conversation. Emergency and help reports are visible to the staff authorised to handle them, and the most sensitive kinds are restricted further. Administrators can see the account information and reports they need to run UniLink and keep it safe. Problem reports you send are visible to the administrators who handle them; administrators assigned to one university see only that university’s reports." },
         { p: "We do not sell your personal information." },
       ],
     },
@@ -93,6 +95,7 @@ module.exports = {
       id: "retention", number: 7, title: "How long we keep it",
       blocks: [
         { p: "Your account information is kept while your account exists. Safety reports, moderation records and backups are kept for: {{RETENTION_PERIODS}}." },
+        { p: "Problem reports are kept until you delete your account; we have not yet set an automatic expiry for them." },
         { p: "We have not yet set an automatic expiry for posts, messages and uploaded files. They stay until they are deleted or until your account is anonymised as described in the next section." },
       ],
     },
@@ -100,7 +103,7 @@ module.exports = {
       id: "deletion", number: 8, title: "Deleting your account",
       blocks: [
         { p: "In the UniLink app, go to Settings and choose Delete my account; you will need to enter your password. The website does not have this option yet; until it does, email {{CONTACT_EMAIL}} and we will help." },
-        { p: "What is erased: your name is replaced with “Deleted User”, and your email address, photo links, bio, phone number, admission number and trusted contacts are removed from your account. Your push token is removed and you are signed out everywhere." },
+        { p: "What is erased: your name is replaced with “Deleted User”, and your email address, photo links, bio, phone number, admission number and trusted contacts are removed from your account. Your push token is removed and you are signed out everywhere. Problem reports you sent are deleted." },
         { p: "What stays:" },
         { ul: [
           "Your username, and the university, campus, course, programme, year and semester on the account, stay attached to the anonymised account.",

@@ -6,6 +6,8 @@ const { authenticateSocket, originAllowed, createEventGuard } = require("./servi
 
 let io = null;
 
+const userRoom = (userId) => "user:" + String(userId);
+
 // Attaches Socket.IO to the same HTTP server as the REST API.
 // REST remains the source of truth for persisted messages.
 // Socket.IO is used for ephemeral realtime events such as typing.
@@ -36,6 +38,10 @@ function initSocketServer(httpServer) {
     socket.onAny(() => {
       if (!withinLimit()) socket.disconnect(true);
     });
+
+    // Each person has one private room, so a live notification reaches every device they have open (and no one
+    // else). The room name comes from the verified token, never from anything the client sends.
+    socket.join(userRoom(userId));
 
     // Preserve the existing admin notification room.
     if (socket.user.role === "admin") {
@@ -139,4 +145,39 @@ function emitToAdmins(event, payload) {
   io.to("admins").emit(event, payload);
 }
 
-module.exports = { initSocketServer, emitToAdmins };
+// Push a live event to one person (every device they have open). Does nothing before the server starts, and never
+// throws: a broken live channel must not break the action that caused it.
+function emitToUser(userId, event, payload) {
+  if (!io || !userId) return false;
+  try {
+    io.to(userRoom(userId)).emit(event, payload);
+    return true;
+  } catch (error) {
+    console.error("Socket emit error:", error && error.message);
+    return false;
+  }
+}
+
+// True when at least one socket of this person is connected. Cheap (an in-memory lookup), so callers can skip the
+// work of building a payload for people who are offline: they get the push instead.
+function isUserOnline(userId) {
+  if (!io || !userId) return false;
+  const room = io.of("/").adapter.rooms.get(userRoom(userId));
+  return !!room && room.size > 0;
+}
+
+// Closes every live connection of one person. Called when their sessions are revoked (password change or reset,
+// "sign out of all devices", account deletion, lecturer removal) so a socket opened with the old token cannot keep
+// receiving notifications until it happens to reconnect.
+function disconnectUser(userId) {
+  if (!io || !userId) return false;
+  try {
+    io.in(userRoom(userId)).disconnectSockets(true);
+    return true;
+  } catch (error) {
+    console.error("Socket disconnect error:", error && error.message);
+    return false;
+  }
+}
+
+module.exports = { initSocketServer, emitToAdmins, emitToUser, isUserOnline, disconnectUser, userRoom };

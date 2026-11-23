@@ -4,6 +4,7 @@ const Message = require("../models/Message");
 const Course = require("../models/Course");
 const User = require("../models/User");
 const notifyUsers = require("../middleware/notifyUsers.middleware");
+const { publishMessage } = require("../services/realtime.service");
 const peopleService = require("../services/people.service");
 
 // NOTE: this is REST-only persistence. There is no Socket.io here —
@@ -511,6 +512,15 @@ exports.sendMessage = async (req, res) => {
         message: text.trim().length > 80 ? text.trim().slice(0, 80) + "..." : text.trim(),
         link: `/messages/${req.params.conversationId}`,
         context: { conversationId: req.params.conversationId },
+      });
+      // Live to their open devices (the same short preview the push carries, nothing more).
+      publishMessage({
+        recipientIds: [recipientId],
+        conversationId: req.params.conversationId,
+        messageId: message._id,
+        senderId: req.user.id,
+        text: text.trim(),
+        createdAt: message.createdAt,
       });
     }
     res.status(201).json({ status: "success", data: message });
