@@ -8,7 +8,7 @@ const Feedback = require("../models/Feedback");
 const AuditLog = require("../models/AuditLog");
 const { scopeFilter } = require("../utils/adminScope");
 const { parseFeedback, referenceCode, parseStatusUpdate, parseListQuery, STATUSES } = require("../utils/feedback.rules");
-const { emitToAdmins } = require("../socket");
+const { emitToStaff } = require("../socket");
 
 const fail = (res, status, message) => res.status(status).json({ status: "error", message });
 const isId = (v) => typeof v === "string" && mongoose.isValidObjectId(v);
@@ -39,7 +39,7 @@ exports.create = async (req, res) => {
 
     // A signal only (no text, no university): admins fetch their own scoped list. Failing here never fails the report.
     try {
-      emitToAdmins("feedback:new", { id: String(created._id) });
+      emitToStaff("feedback:new", { id: String(created._id) });
     } catch (error) {
       console.error("feedback:new emit failed:", error && error.message);
     }

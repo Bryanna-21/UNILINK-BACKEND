@@ -10,6 +10,9 @@ const { resolveJwtExpiryForRole } = require("../utils/tokenExpiry.rules");
 const { checkPassword } = require("../utils/passwordPolicy");
 const { logoutEverywhere } = require("../services/sessionService");
 const { notifyPasswordChanged } = require("../services/securityNotice");
+const { notifyAccountExists } = require("../services/accountExistsNotice");
+const { requiresTwoFactor } = require("../utils/staffTwoFactor");
+const mongoose = require("mongoose");
 const { authLimits } = require("../middleware/rateLimit.middleware");
 const { isObjectIdString, isOtpCode } = require("../utils/authInput");
 const { dropSockets } = require("../services/realtime.service");
@@ -202,6 +205,16 @@ router.get("/universities/:universityId/campuses", async (req, res) => {
   }
 });
 
+// The one answer to a valid registration request, whether or not the address was already taken.
+function registerAnswer(userId, email) {
+  return {
+    status: "success",
+    message: "Check your email. We have sent you a message with what to do next.",
+    userId,
+    email: String(email).trim().toLowerCase(),
+  };
+}
+
 router.post("/register", authLimits.register, async (req, res) => {
   try {
     const { name, email, password, confirmPassword, universityId, campusId, username } = req.body;
@@ -272,21 +285,23 @@ router.post("/register", authLimits.register, async (req, res) => {
     // admin-authenticated endpoint, never through this public route.
     const requestedRole = "student";
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({
-        status: "error",
-        message: "User with this email already exists",
-      });
-    }
-
-    const hashedPassword = await bcryptjs.hash(password, 10);
-
-    // Username: use the one the client chose (must be valid and free), or generate one.
+    // Username: this check comes BEFORE the "already registered" check, so a taken username gets the same refusal for every
+    // address and cannot be used to test whether an address is registered. Use the one the client chose (must be valid and free), or generate one.
     const usernameResult = await peopleService.resolveSignupUsername({ requested: username, name, email });
     if (!usernameResult.ok) {
       return res.status(400).json({ status: "error", message: usernameResult.message });
     }
+
+    // An address that already has an account gets the SAME answer as a new one (registration must not reveal who is a
+    // member). The owner is told by email instead, and the id in the answer is a made-up one that leads nowhere.
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      await bcryptjs.hash(password, 10); // do the same slow work, so the answer takes about as long
+      notifyAccountExists({ user: existingUser, send: sendNoticeEmail }); // not awaited
+      return res.status(201).json(registerAnswer(new mongoose.Types.ObjectId().toString(), email));
+    }
+
+    const hashedPassword = await bcryptjs.hash(password, 10);
 
     // isVerified defaults to false on the schema — this account
     // cannot log in yet. No token is issued here anymore; the client
@@ -303,22 +318,13 @@ router.post("/register", authLimits.register, async (req, res) => {
     });
 
     const code = await createOtp(newUser._id.toString(), "verify_signup");
-    try {
-      await sendOtpEmail(newUser.email, code, "verify_signup");
-    } catch (emailError) {
-      // The account exists but the verification email failed to send.
-      // Don't fail registration for this — the client can call
-      // /resend-otp. Log it server-side so a pattern of send failures
-      // is visible without silently losing every failure.
+    // Sent without waiting, exactly as the "already registered" path sends its notice, so both answers take about the
+    // same time. A failure is logged only: the client can call /resend-otp.
+    sendOtpEmail(newUser.email, code, "verify_signup").catch((emailError) => {
       console.error("✗ Failed to send signup OTP email:", emailError.message);
-    }
-
-    res.status(201).json({
-      status: "success",
-      message: "Account created. Check your email for a verification code.",
-      userId: newUser._id,
-      email: newUser.email,
     });
+
+    res.status(201).json(registerAnswer(newUser._id.toString(), newUser.email));
   } catch (error) {
     res.status(500).json({
       status: "error",
@@ -344,7 +350,8 @@ router.post("/verify-otp", authLimits.verifyFlood, authLimits.verifyCode, async 
 
     const user = await User.findById(userId);
     if (!user) {
-      return res.status(404).json({ status: "error", message: "User not found" });
+      // Same answer as a wrong code, so an id that leads nowhere (see /register) cannot be told from a real one.
+      return res.status(400).json({ status: "error", message: "Invalid or expired code" });
     }
 
     const isValid = await verifyOtp(userId, "verify_signup", code);
@@ -385,11 +392,9 @@ router.post("/resend-otp", authLimits.sendCodeIp, authLimits.sendCode, async (re
     }
 
     const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ status: "error", message: "User not found" });
-    }
-    if (user.isVerified) {
-      return res.status(400).json({ status: "error", message: "This account is already verified" });
+    if (!user || user.isVerified) {
+      // The same answer as a real send, so this cannot be used to find out which ids are real or verified.
+      return res.status(200).json({ status: "success", message: "If this account needs a code, a new one has been sent." });
     }
 
     const code = await createOtp(userId, "verify_signup");
@@ -403,7 +408,7 @@ router.post("/resend-otp", authLimits.sendCodeIp, authLimits.sendCode, async (re
       });
     }
 
-    res.status(200).json({ status: "success", message: "A new code has been sent." });
+    res.status(200).json({ status: "success", message: "If this account needs a code, a new one has been sent." });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error resending code: " + error.message });
   }
@@ -469,11 +474,11 @@ router.post("/login", authLimits.loginFlood, authLimits.login, async (req, res) 
     }
 
     // 2FA branch: password was correct, but this account has opted
-    // into a second factor. No token is issued yet — the client must
+    // into a second factor, or its role (administrator, superadmin) requires one (utils/staffTwoFactor.js). No token is issued yet — the client must
     // call /verify-login-otp with the code just emailed to complete
     // the login. This mirrors the register→verify-otp two-step shape
     // above, reusing the same OtpCode model with a different purpose.
-    if (user.twoFactorEnabled) {
+    if (requiresTwoFactor(user)) {
       const code = await createOtp(user._id.toString(), "login_2fa");
       try {
         await sendOtpEmail(user.email, code, "login_2fa");
@@ -522,8 +527,9 @@ router.post("/verify-login-otp", authLimits.verifyFlood, authLimits.verifyCode, 
     }
 
     const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ status: "error", message: "User not found" });
+    // An id that leads nowhere, or an account that is deleted, removed or unverified, looks exactly like a wrong code.
+    if (!user || user.deletedAt || user.removedAt || user.isVerified === false) {
+      return res.status(400).json({ status: "error", message: "Invalid or expired code" });
     }
 
     const isValid = await verifyOtp(userId, "login_2fa", code);

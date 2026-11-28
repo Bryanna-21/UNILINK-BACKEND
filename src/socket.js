@@ -47,6 +47,10 @@ function initSocketServer(httpServer) {
     if (socket.user.role === "admin") {
       socket.join("admins");
     }
+    // Superadmins have their own room: they do not receive the per-university admin notifications, only what is sent to all staff.
+    if (socket.user.role === "superadmin") {
+      socket.join("superadmins");
+    }
 
     // Join a conversation's private realtime room.
     // Membership is checked against MongoDB before the socket is
@@ -145,6 +149,12 @@ function emitToAdmins(event, payload) {
   io.to("admins").emit(event, payload);
 }
 
+// Push a live event to every connected administrator AND superadmin (for example, "a problem report arrived").
+function emitToStaff(event, payload) {
+  if (!io) return;
+  io.to("admins").to("superadmins").emit(event, payload);
+}
+
 // Push a live event to one person (every device they have open). Does nothing before the server starts, and never
 // throws: a broken live channel must not break the action that caused it.
 function emitToUser(userId, event, payload) {
@@ -180,4 +190,4 @@ function disconnectUser(userId) {
   }
 }
 
-module.exports = { initSocketServer, emitToAdmins, emitToUser, isUserOnline, disconnectUser, userRoom };
+module.exports = { initSocketServer, emitToAdmins, emitToStaff, emitToUser, isUserOnline, disconnectUser, userRoom };

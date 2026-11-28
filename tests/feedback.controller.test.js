@@ -36,7 +36,7 @@ stub("../src/models/User", {
   find: (filter) => ({ select: () => ({ lean: async () => [...state.users.entries()].filter(([id]) => (filter._id.$in ? filter._id.$in.includes(id) : filter._id === id)).map(([id, u]) => ({ _id: id, name: u.name })) }) }),
 });
 stub("../src/models/AuditLog", { create: async (doc) => { state.audits.push(doc); } });
-stub("../src/socket", { emitToAdmins: (event, payload) => state.emitted.push({ event, payload }) });
+stub("../src/socket", { emitToStaff: (event, payload) => state.emitted.push({ event, payload }) });
 const ctrl = require("../src/controllers/feedback.controller");
 
 const id = (n) => String(n).padStart(24, "0");
@@ -99,7 +99,7 @@ test("a deleted or unknown account cannot send", async () => {
   assert.equal(state.rows.length, 0);
 });
 
-test("admins are told live, but only that something arrived: no text, no university, no person", async () => {
+test("administrators and superadmins are told live, but only that something arrived: no text, no university, no person", async () => {
   reset();
   await send(S1, { message: "My phone number is 0700 000 000, please call me." });
   assert.equal(state.emitted.length, 1);
