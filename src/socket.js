@@ -43,13 +43,10 @@ function initSocketServer(httpServer) {
     // else). The room name comes from the verified token, never from anything the client sends.
     socket.join(userRoom(userId));
 
-    // Preserve the existing admin notification room.
-    if (socket.user.role === "admin") {
+    // Administrators and superadmins share one staff room: admin notifications, emergency alerts and "a problem report
+    // arrived" all go to it.
+    if (socket.user.role === "admin" || socket.user.role === "superadmin") {
       socket.join("admins");
-    }
-    // Superadmins have their own room: they do not receive the per-university admin notifications, only what is sent to all staff.
-    if (socket.user.role === "superadmin") {
-      socket.join("superadmins");
     }
 
     // Join a conversation's private realtime room.
@@ -149,10 +146,11 @@ function emitToAdmins(event, payload) {
   io.to("admins").emit(event, payload);
 }
 
-// Push a live event to every connected administrator AND superadmin (for example, "a problem report arrived").
+// Push a live event to every connected administrator AND superadmin (they share the "admins" room), for example "a problem
+// report arrived". Same audience as emitToAdmins; the name says what the caller means.
 function emitToStaff(event, payload) {
   if (!io) return;
-  io.to("admins").to("superadmins").emit(event, payload);
+  io.to("admins").emit(event, payload);
 }
 
 // Push a live event to one person (every device they have open). Does nothing before the server starts, and never
@@ -190,4 +188,12 @@ function disconnectUser(userId) {
   }
 }
 
-module.exports = { initSocketServer, emitToAdmins, emitToStaff, emitToUser, isUserOnline, disconnectUser, userRoom };
+// Push a live event to specific users (their private rooms). Safe to call before the server starts.
+function emitToUsers(userIds, event, payload) {
+  if (!io || !Array.isArray(userIds)) return;
+  for (const id of userIds) {
+    io.to(userRoom(id)).emit(event, payload);
+  }
+}
+
+module.exports = { initSocketServer, emitToAdmins, emitToStaff, emitToUser, emitToUsers, isUserOnline, disconnectUser, userRoom };
