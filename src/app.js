@@ -46,6 +46,7 @@ const app = express();
 const proxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS, 10);
 app.set("trust proxy", Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
 app.disable("x-powered-by");
+app.use(require("./middleware/edgeClientIp.middleware").edgeClientIp());
 
 // Headers on every response, and server errors never leak their internal message (the real one is logged).
 app.use(securityHeaders);
