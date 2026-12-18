@@ -17,6 +17,7 @@ function edgeClientIp(env = process.env) {
   return function edgeClientIpMiddleware(req, res, next) {
     const secret = env.EDGE_PROXY_SECRET;
     if (secret && sameSecret(req.headers["x-unilink-edge-secret"], secret)) {
+      req.viaEdge = true;
       const claimed = String(req.headers["x-unilink-client-ip"] || "").trim();
       if (net.isIP(claimed)) Object.defineProperty(req, "ip", { value: claimed, configurable: true });
     }

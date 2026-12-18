@@ -34,3 +34,11 @@ test("a claimed address that is not an address is ignored", () => {
     assert.equal(run(env, { "x-unilink-edge-secret": "s3cret", "x-unilink-client-ip": bad }), "10.0.0.1", bad);
   }
 });
+
+test("requests that carry the right secret are marked as coming through the edge", () => {
+  const env = { EDGE_PROXY_SECRET: "s3cret" };
+  const mk = (headers) => { const req = { headers, ip: "10.0.0.1" }; edgeClientIp(env)(req, {}, () => {}); return req; };
+  assert.equal(mk({ "x-unilink-edge-secret": "s3cret", "x-unilink-client-ip": "41.90.1.2" }).viaEdge, true);
+  assert.equal(mk({ "x-unilink-edge-secret": "wrong", "x-unilink-client-ip": "41.90.1.2" }).viaEdge, undefined);
+  assert.equal(mk({}).viaEdge, undefined);
+});

@@ -174,6 +174,7 @@ app.get("/api/health", async (req, res) => {
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || "development",
     database: databaseConnected ? "connected" : "disconnected",
+    viaEdge: Boolean(req.viaEdge),
   });
 });
 
