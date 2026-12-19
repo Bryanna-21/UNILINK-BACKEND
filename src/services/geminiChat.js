@@ -14,12 +14,13 @@ async function chatWithRetry({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   delaysMs = [700, 1600], // pauses before the 2nd and 3rd attempts
   timeoutMs = 20000,
+  endpoint = ENDPOINT,
 }) {
   let last = { ok: false, status: 0, errText: "no attempt made" };
   for (let attempt = 0; attempt <= delaysMs.length; attempt += 1) {
     if (attempt > 0) await sleep(delaysMs[attempt - 1]);
     try {
-      const res = await fetchImpl(ENDPOINT, {
+      const res = await fetchImpl(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body: JSON.stringify(body),

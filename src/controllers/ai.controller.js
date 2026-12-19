@@ -1,5 +1,5 @@
 const AiUsage = require("../models/AiUsage");
-const { chatWithRetry } = require("../services/geminiChat");
+const { askAi, configuredProviders } = require("../services/aiProviders");
 
 // Daily cap per user. Chosen conservatively since this is a real,
 // billed API - easy to raise later once real usage patterns are known.
@@ -27,12 +27,13 @@ exports.ask = async (req, res) => {
       return res.status(400).json({ status: "error", message: "message is required" });
     }
 
-    if (!process.env.GEMINI_API_KEY) {
+    if (configuredProviders().length === 0) {
       // Fail clearly rather than silently - if this ever shows up in
-      // production it means the env var wasn't set, not a transient error.
-      console.error("✗ GEMINI_API_KEY is not set - cannot serve AI requests");
+      // production it means no AI key is set, not a transient error.
+      console.error("✗ No AI provider key is set (GEMINI_API_KEY or OPENAI_API_KEY) - cannot serve AI requests");
       return res.status(503).json({
         status: "error",
+        userSafe: true,
         message: "AI assistant is not configured on the server yet.",
       });
     }
@@ -70,18 +71,17 @@ exports.ask = async (req, res) => {
       { role: "user", content: message.trim().slice(0, 2000) },
     ];
 
-    // Gemini's OpenAI-compatibility layer (Google's own documented endpoint) accepts the standard chat-completions
-    // request and response shape. Short-lived failures Google calls temporary ("high demand") are retried quietly.
-    const result = await chatWithRetry({
-      key: process.env.GEMINI_API_KEY,
-      body: { model: "gemini-3.6-flash", messages, max_tokens: 600, temperature: 0.5 },
-    });
+    // Google (Gemini) first, OpenAI as the backup (or the other way round with AI_PRIMARY=openai). See aiProviders.js.
+    const result = await askAi({ messages });
 
-    // A request that fails on Google's side must not use up the student's daily allowance.
+    for (const failure of result.failures || []) {
+      console.error(`✗ AI provider failed: ${failure.provider} ${failure.status} ${String(failure.errText).slice(0, 300)}`);
+    }
+
+    // A request that fails on the provider's side must not use up the student's daily allowance.
     const refund = () => AiUsage.updateOne({ userId: req.user.id, dateKey }, { $inc: { count: -1 } }).catch(() => {});
 
     if (!result.ok) {
-      console.error("✗ Gemini request failed:", result.status, result.errText);
       await refund();
       return res.status(502).json({
         status: "error",
@@ -90,20 +90,13 @@ exports.ask = async (req, res) => {
       });
     }
 
-    const reply = result.data?.choices?.[0]?.message?.content;
-
-    if (!reply) {
-      await refund();
-      return res.status(502).json({
-        status: "error",
-        userSafe: true,
-        message: "The AI assistant returned an unexpected response. Please try again.",
-      });
+    if ((result.failures || []).length > 0) {
+      console.log(`AI reply served by ${result.provider} after ${result.failures.length} failure(s) elsewhere`);
     }
 
     res.status(200).json({
       status: "success",
-      data: { reply, remainingToday: Math.max(DAILY_LIMIT - usage.count, 0) },
+      data: { reply: result.reply, remainingToday: Math.max(DAILY_LIMIT - usage.count, 0) },
     });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error contacting AI assistant: " + error.message });

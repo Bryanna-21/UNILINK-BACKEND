@@ -14,8 +14,8 @@
 // Block types: { p: "paragraph" } or { ul: ["item", ...] }.
 
 module.exports = {
-  version: "1.1",
-  effectiveDate: "2026-11-22",
+  version: "1.2",
+  effectiveDate: "2026-12-19",
   title: "UniLink Privacy Notice",
   intro:
     "This notice explains, in plain language, what personal information UniLink handles, why, who can see it, who helps us " +
@@ -81,7 +81,7 @@ module.exports = {
           "Brevo: sends verification and login-code emails (it receives your email address and the message).",
           "Twilio: sends SMS alerts to your trusted contacts when you trigger an emergency alert (it receives the contact’s phone number and a message containing your name and the location text you gave).",
           "Expo: delivers push notifications to your phone (it receives your device’s push token and the notification text).",
-          "Google (Gemini): powers the AI assistant. If you use it, your message and up to your last 10 messages in that conversation (each shortened to 2,000 characters) are sent to Google to produce a reply. Please do not put sensitive personal information into the assistant.",
+          "Google (Gemini) and OpenAI: power the AI assistant. If you use it, your message and up to your last 10 messages in that conversation (each shortened to 2,000 characters) are sent to Google or, when Google is busy or unavailable, to OpenAI, to produce a reply. Please do not put sensitive personal information into the assistant.",
         ] },
       ],
     },

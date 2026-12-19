@@ -47,7 +47,8 @@ test("every service the code sends personal data to is named in the notice", () 
     ["Twilio", !!deps.twilio],
     ["Brevo", /require\("sib-api-v3-sdk"\)/.test(read("src/utils/otp.util.js"))],
     ["Expo", /exp\.host|expo/i.test(read("src/utils/push.util.js"))],
-    ["Gemini", /GEMINI_API_KEY/.test(read("src/controllers/ai.controller.js"))],
+    ["Gemini", /GEMINI_API_KEY/.test(read("src/services/aiProviders.js"))],
+    ["OpenAI", /OPENAI_API_KEY/.test(read("src/services/aiProviders.js"))],
   ];
   for (const [name, inUse] of checks) {
     assert.ok(inUse, `${name} is no longer used by the code: remove it from the notice`);
@@ -117,8 +118,8 @@ test("problem reports: account deletion erases them first, and the notice says s
   const erased = sectionText("deletion").split("What stays")[0];
   assert.match(erased, /Problem reports you sent are deleted/);
 });
-test("the notice version was bumped for the problem-report change", () => {
+test("the notice version was bumped for the problem-report change (1.1) and for the second AI provider (1.2)", () => {
   assert.notEqual(notice.version, "1.0");
-  assert.equal(notice.version, "1.1");
-  assert.equal(notice.effectiveDate, "2026-11-22");
+  assert.equal(notice.version, "1.2");
+  assert.equal(notice.effectiveDate, "2026-12-19");
 });

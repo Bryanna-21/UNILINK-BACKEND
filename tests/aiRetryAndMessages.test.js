@@ -27,54 +27,68 @@ test("an unmarked 5xx message is still hidden", () => {
   } finally { console.error = old; }
 });
 
-// Controller behaviour with the database and Google replaced by fakes.
-const loadController = (gemini) => {
+// Controller behaviour with the database and the AI providers replaced by fakes.
+const loadController = ({ providers = ["gemini"], ask }) => {
   const root = path.resolve(__dirname, "..");
   const usagePath = require.resolve(path.join(root, "src/models/AiUsage"));
-  const chatPath = require.resolve(path.join(root, "src/services/geminiChat"));
+  const provPath = require.resolve(path.join(root, "src/services/aiProviders"));
   const ctrlPath = require.resolve(path.join(root, "src/controllers/ai.controller"));
-  const updates = [];
+  const state = { updates: [], increments: 0 };
   const fakeUsage = {
-    findOneAndUpdate: async () => ({ count: 1 }),
-    updateOne: (q, u) => { updates.push({ q, u }); return Promise.resolve(); },
+    findOneAndUpdate: async () => { state.increments += 1; return { count: 1 }; },
+    updateOne: (q, u) => { state.updates.push({ q, u }); return Promise.resolve(); },
   };
   require.cache[usagePath] = { id: usagePath, filename: usagePath, loaded: true, exports: fakeUsage };
-  require.cache[chatPath] = { id: chatPath, filename: chatPath, loaded: true, exports: { chatWithRetry: gemini } };
+  require.cache[provPath] = { id: provPath, filename: provPath, loaded: true, exports: { askAi: ask, configuredProviders: () => providers } };
   delete require.cache[ctrlPath];
-  return { ctrl: require(ctrlPath), updates };
+  return { ctrl: require(ctrlPath), state };
 };
 const call = async (ctrl) => {
   const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
   await ctrl.ask({ body: { message: "hi" }, user: { id: "u1" } }, res);
   return res;
 };
+const quiet = async (fn) => {
+  const e = console.error, l = console.log; console.error = () => {}; console.log = () => {};
+  try { return await fn(); } finally { console.error = e; console.log = l; }
+};
 
-test("when Google keeps failing the student gets a friendly message and the allowance is refunded", async () => {
-  process.env.GEMINI_API_KEY = "k";
-  const old = console.error; console.error = () => {};
-  try {
-    const { ctrl, updates } = loadController(async () => ({ ok: false, status: 503, errText: "busy" }));
+test("when every provider fails the student gets a friendly message and the allowance is refunded", async () => {
+  await quiet(async () => {
+    const { ctrl, state } = loadController({ ask: async () => ({ ok: false, status: 503, failures: [{ provider: "gemini", status: 503, errText: "busy" }] }) });
     const res = await call(ctrl);
     assert.equal(res.code, 502);
     assert.equal(res.body.userSafe, true);
-    assert.equal(updates.length, 1);
-    assert.deepEqual(updates[0].u, { $inc: { count: -1 } });
-  } finally { console.error = old; }
+    assert.equal(state.updates.length, 1);
+    assert.deepEqual(state.updates[0].u, { $inc: { count: -1 } });
+  });
 });
 
 test("a good answer is returned and nothing is refunded", async () => {
-  process.env.GEMINI_API_KEY = "k";
-  const { ctrl, updates } = loadController(async () => ({ ok: true, data: { choices: [{ message: { content: "Photosynthesis is..." } }] } }));
-  const res = await call(ctrl);
-  assert.equal(res.code, 200);
-  assert.equal(res.body.data.reply, "Photosynthesis is...");
-  assert.equal(updates.length, 0);
+  await quiet(async () => {
+    const { ctrl, state } = loadController({ ask: async () => ({ ok: true, reply: "Photosynthesis is...", provider: "gemini", failures: [] }) });
+    const res = await call(ctrl);
+    assert.equal(res.code, 200);
+    assert.equal(res.body.data.reply, "Photosynthesis is...");
+    assert.equal(state.updates.length, 0);
+  });
 });
 
-test("an empty reply from Google is refunded and reported", async () => {
-  process.env.GEMINI_API_KEY = "k";
-  const { ctrl, updates } = loadController(async () => ({ ok: true, data: { choices: [] } }));
-  const res = await call(ctrl);
-  assert.equal(res.code, 502);
-  assert.equal(updates.length, 1);
+test("an answer from the backup provider counts as a normal answer", async () => {
+  await quiet(async () => {
+    const { ctrl, state } = loadController({ providers: ["gemini", "openai"], ask: async () => ({ ok: true, reply: "from backup", provider: "openai", failures: [{ provider: "gemini", status: 503, errText: "busy" }] }) });
+    const res = await call(ctrl);
+    assert.equal(res.code, 200);
+    assert.equal(res.body.data.reply, "from backup");
+    assert.equal(state.updates.length, 0, "no refund: the student got an answer");
+  });
+});
+
+test("with no provider key set the student is told it is not configured, and no allowance is used", async () => {
+  await quiet(async () => {
+    const { ctrl, state } = loadController({ providers: [], ask: async () => { throw new Error("must not be called"); } });
+    const res = await call(ctrl);
+    assert.equal(res.code, 503);
+    assert.equal(state.increments, 0);
+  });
 });
