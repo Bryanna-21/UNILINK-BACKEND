@@ -1,4 +1,5 @@
 const AiUsage = require("../models/AiUsage");
+const { chatWithRetry } = require("../services/geminiChat");
 
 // Daily cap per user. Chosen conservatively since this is a real,
 // billed API - easy to raise later once real usage patterns are known.
@@ -69,44 +70,33 @@ exports.ask = async (req, res) => {
       { role: "user", content: message.trim().slice(0, 2000) },
     ];
 
-    // Gemini's OpenAI-compatibility layer (Google's own documented
-    // endpoint, not a third-party shim) accepts the standard OpenAI
-    // chat completions request/response shape at this URL - same
-    // fields (model, messages, max_tokens, temperature), same
-    // response shape (choices[0].message.content), so the rest of
-    // this function is unchanged from the OpenAI version. Verify
-    // max_tokens/temperature are honored as expected once a real key
-    // is set; the docs confirm the shape but this hasn't been
-    // exercised against a live Gemini key from this codebase yet.
-    const geminiRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.GEMINI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "gemini-3.6-flash",
-        messages,
-        max_tokens: 600,
-        temperature: 0.5,
-      }),
+    // Gemini's OpenAI-compatibility layer (Google's own documented endpoint) accepts the standard chat-completions
+    // request and response shape. Short-lived failures Google calls temporary ("high demand") are retried quietly.
+    const result = await chatWithRetry({
+      key: process.env.GEMINI_API_KEY,
+      body: { model: "gemini-3.6-flash", messages, max_tokens: 600, temperature: 0.5 },
     });
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text().catch(() => "");
-      console.error("✗ Gemini request failed:", geminiRes.status, errText);
+    // A request that fails on Google's side must not use up the student's daily allowance.
+    const refund = () => AiUsage.updateOne({ userId: req.user.id, dateKey }, { $inc: { count: -1 } }).catch(() => {});
+
+    if (!result.ok) {
+      console.error("✗ Gemini request failed:", result.status, result.errText);
+      await refund();
       return res.status(502).json({
         status: "error",
-        message: "The AI assistant is temporarily unavailable. Please try again shortly.",
+        userSafe: true,
+        message: "The AI assistant is busy right now. Please try again in a moment.",
       });
     }
 
-    const data = await geminiRes.json();
-    const reply = data?.choices?.[0]?.message?.content;
+    const reply = result.data?.choices?.[0]?.message?.content;
 
     if (!reply) {
+      await refund();
       return res.status(502).json({
         status: "error",
+        userSafe: true,
         message: "The AI assistant returned an unexpected response. Please try again.",
       });
     }

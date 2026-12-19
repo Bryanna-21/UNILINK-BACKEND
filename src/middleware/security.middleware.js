@@ -27,6 +27,11 @@ const GENERIC_5XX = "Something went wrong on our side. Please try again.";
 function scrubServerErrors(req, res, next) {
   const original = res.json.bind(res);
   res.json = (body) => {
+    // A message the code wrote on purpose for the user (marked userSafe) is shown as written; the marker itself is not sent.
+    if (res.statusCode >= 500 && body && typeof body === "object" && body.userSafe === true) {
+      const { userSafe, ...rest } = body;
+      return original(rest);
+    }
     if (res.statusCode >= 500 && body && typeof body === "object" && typeof body.message === "string" && body.message !== GENERIC_5XX) {
       console.error(`[${res.statusCode}] ${req.method} ${req.originalUrl}: ${body.message}`);
       return original({ ...body, message: GENERIC_5XX });
