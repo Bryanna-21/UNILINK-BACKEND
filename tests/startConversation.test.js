@@ -6,19 +6,18 @@ const path = require("path");
 const hex = (c) => c.repeat(24);
 const ME = hex("a"), SAME = hex("b"), OTHER_UNI = hex("c"), GONE = hex("d"), BLOCKED = hex("e"), BLOCKED_OTHER_UNI = hex("f"), MISSING = hex("1");
 
-const build = (meRole = "student") => {
+const build = () => {
   const root = path.resolve(__dirname, "..");
   const stub = (rel, exports) => {
     const p = require.resolve(path.join(root, rel));
     require.cache[p] = { id: p, filename: p, loaded: true, exports };
   };
   const users = {
-    [ME]: { universityId: "u1", role: meRole },
-    [SAME]: { universityId: "u1", role: "student" },
-    [OTHER_UNI]: { universityId: "u2", role: "student" },
-    [GONE]: { universityId: "u1", role: "student", deletedAt: new Date() },
-    [BLOCKED]: { universityId: "u1", role: "student" },
-    [BLOCKED_OTHER_UNI]: { universityId: "u2", role: "student" },
+    [SAME]: { deletedAt: null },
+    [OTHER_UNI]: { deletedAt: null },
+    [GONE]: { deletedAt: new Date() },
+    [BLOCKED]: { deletedAt: null },
+    [BLOCKED_OTHER_UNI]: { deletedAt: null },
   };
   const created = [];
   stub("src/models/User", { findById: (id) => ({ select: async () => users[id] || null }) });
@@ -41,17 +40,12 @@ test("a person at your own university can be messaged", async () => {
   assert.equal(created.length, 1);
 });
 
-test("someone at another university gets a clear message, not 'User not found'", async () => {
+test("someone at another university can be messaged too (messaging is open across universities)", async () => {
   const { ctrl, created } = build();
   const res = await start(ctrl, OTHER_UNI);
-  assert.equal(res.code, 403);
-  assert.equal(res.body.message, "You can only message people at your own university.");
-  assert.equal(created.length, 0);
-});
-
-test("a superadmin can still message across universities", async () => {
-  const { ctrl } = build("superadmin");
-  assert.equal((await start(ctrl, OTHER_UNI)).code, 201);
+  assert.equal(res.code, 201);
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0].participantIds.sort(), [ME, OTHER_UNI].sort());
 });
 
 test("deleted and missing accounts are still 'User not found'", async () => {
@@ -63,13 +57,14 @@ test("deleted and missing accounts are still 'User not found'", async () => {
   }
 });
 
-test("a block is never revealed: blocked people stay 'User not found', even at another university", async () => {
-  const { ctrl } = build();
+test("a block is never revealed: blocked people stay 'User not found', at any university", async () => {
+  const { ctrl, created } = build();
   for (const id of [BLOCKED, BLOCKED_OTHER_UNI]) {
     const res = await start(ctrl, id);
     assert.equal(res.code, 404, id);
     assert.equal(res.body.message, "User not found");
   }
+  assert.equal(created.length, 0);
 });
 
 test("you cannot message yourself and bad ids are rejected", async () => {

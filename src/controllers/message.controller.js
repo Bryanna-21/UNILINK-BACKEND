@@ -6,6 +6,7 @@ const User = require("../models/User");
 const notifyUsers = require("../middleware/notifyUsers.middleware");
 const { publishMessage } = require("../services/realtime.service");
 const peopleService = require("../services/people.service");
+const { viewMessage } = require("../services/messageView");
 
 // NOTE: this is REST-only persistence. There is no Socket.io here —
 // messages are saved and fetched via HTTP, meaning clients have to
@@ -51,7 +52,16 @@ const getUnreadCounts = async (conversationIds, userId) => {
 
 exports.getMyConversations = async (req, res) => {
   try {
-    const conversations = await Conversation.find({ participantIds: req.user.id }).sort({ lastMessageAt: -1 });
+    const conversations = await Conversation.find({ participantIds: req.user.id, hiddenFor: { $ne: req.user.id } }).sort({ lastMessageAt: -1 });
+
+    // The phone has fetched its conversation list, so whatever is waiting for this person has reached it: mark it delivered.
+    // Best effort; it never slows or breaks the list.
+    if (conversations.length) {
+      Message.updateMany(
+        { conversationId: { $in: conversations.map((c) => String(c._id)) }, senderId: { $ne: req.user.id }, deliveredTo: { $ne: req.user.id } },
+        { $addToSet: { deliveredTo: req.user.id } }
+      ).catch(() => {});
+    }
 
     const countByConversationId = await getUnreadCounts(
       conversations.map((c) => c._id),
@@ -91,9 +101,9 @@ exports.getMyConversations = async (req, res) => {
     // message seen per conversationId in JS, since Mongo has no
     // built-in "top 1 per group" without the aggregation pipeline.
     const conversationIds = conversations.map((c) => c._id.toString());
-    const recentMessages = await Message.find({ conversationId: { $in: conversationIds } })
+    const recentMessages = await Message.find({ conversationId: { $in: conversationIds }, hiddenFor: { $ne: req.user.id } })
       .sort({ conversationId: 1, createdAt: -1 })
-      .select("conversationId senderId text fileUrl createdAt");
+      .select("conversationId senderId text fileUrl createdAt unsentAt");
 
     const lastMessageByConversationId = {};
     for (const msg of recentMessages) {
@@ -104,9 +114,14 @@ exports.getMyConversations = async (req, res) => {
     }
 
     const withUnread = conversations.map((c) => {
-      const last = lastMessageByConversationId[c._id.toString()];
+      const lastRaw = lastMessageByConversationId[c._id.toString()];
+      // Someone who deleted the chat only sees messages from after they deleted it.
+      const clearedAt = (c.clearedAt || []).find((entry) => entry.userId === req.user.id)?.at;
+      const last = lastRaw && (!clearedAt || lastRaw.createdAt > clearedAt) ? lastRaw : null;
+      const { hiddenFor, clearedAt: clearedList, mutedBy, ...visible } = c.toObject(); // eslint-disable-line no-unused-vars
       return {
-        ...c.toObject(),
+        ...visible,
+        isMuted: (c.mutedBy || []).includes(req.user.id),
         unreadCount: countByConversationId[c._id.toString()] || 0,
         participantProfiles: c.participantIds
           .map((id) => participantById[String(id)])
@@ -121,7 +136,7 @@ exports.getMyConversations = async (req, res) => {
               senderId: last.senderId,
               // Preview text only — never expose fileUrl itself here,
               // this is a list-row summary, not the actual attachment.
-              preview: last.fileUrl ? "Photo" : (last.text || "").slice(0, 80),
+              preview: last.unsentAt ? "This message was unsent" : last.fileUrl ? "Photo" : (last.text || "").slice(0, 80),
               createdAt: last.createdAt,
             }
           : null,
@@ -173,25 +188,18 @@ exports.startConversation = async (req, res) => {
     if (otherUserId) {
       // Validate the target before creating anything. Previously any
       // string was accepted: self-messages, nonexistent ids, deleted
-      // accounts, and users at other universities all got a conversation.
+      // accounts all got a conversation. Messaging across universities is allowed on purpose.
       if (!mongoose.Types.ObjectId.isValid(otherUserId)) {
         return res.status(400).json({ status: "error", message: "Invalid user id" });
       }
       if (String(otherUserId) === String(req.user.id)) {
         return res.status(400).json({ status: "error", message: "You cannot message yourself" });
       }
-      const [me, other] = await Promise.all([
-        User.findById(req.user.id).select("universityId role"),
-        User.findById(otherUserId).select("universityId role deletedAt"),
-      ]);
-      const sameUniversity = me && other && String(me.universityId) === String(other.universityId);
+      const other = await User.findById(otherUserId).select("deletedAt");
       if (other && (await peopleService.eitherBlocked(req.user.id, otherUserId))) {
         return res.status(404).json({ status: "error", message: "User not found" });
       }
-      if (other && !other.deletedAt && me?.role !== "superadmin" && !sameUniversity) {
-        return res.status(403).json({ status: "error", message: "You can only message people at your own university." });
-      }
-      if (!other || other.deletedAt || (me?.role !== "superadmin" && !sameUniversity)) {
+      if (!other || other.deletedAt) {
         return res.status(404).json({ status: "error", message: "User not found" });
       }
 
@@ -460,17 +468,33 @@ exports.getMessages = async (req, res) => {
       return res.status(403).json({ status: "error", message: "Not a participant in this conversation" });
     }
 
+    // Opening the chat means everything waiting here is both delivered and read.
     await Message.updateMany(
       {
         conversationId: req.params.conversationId,
         senderId: { $ne: req.user.id },
         readBy: { $ne: req.user.id },
       },
-      { $addToSet: { readBy: req.user.id } }
+      { $addToSet: { readBy: req.user.id, deliveredTo: req.user.id } }
     );
 
-    const messages = await Message.find({ conversationId: req.params.conversationId }).sort({ createdAt: 1 });
-    res.status(200).json({ status: "success", count: messages.length, data: messages });
+    // Messages this person deleted "for me", and anything from before they deleted the whole chat, stay out of their view.
+    const filter = { conversationId: req.params.conversationId, hiddenFor: { $ne: req.user.id } };
+    const clearedAt = (conversation.clearedAt || []).find((entry) => entry.userId === req.user.id)?.at;
+    if (clearedAt) filter.createdAt = { $gt: clearedAt };
+
+    const messages = await Message.find(filter).sort({ createdAt: 1 });
+
+    // Who wrote each message, resolved in one batched query.
+    const senderIds = [...new Set(messages.map((m) => String(m.senderId)))].filter(isValidId);
+    const senders = senderIds.length ? await User.find({ _id: { $in: senderIds } }).select("_id name username").lean() : [];
+    const people = {};
+    senders.forEach((u) => {
+      people[String(u._id)] = { name: u.name, username: u.username };
+    });
+
+    const data = messages.map((m) => viewMessage(m, { me: req.user.id, conversation, people }));
+    res.status(200).json({ status: "success", count: data.length, data });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error fetching messages: " + error.message });
   }
@@ -502,10 +526,13 @@ exports.sendMessage = async (req, res) => {
       readBy: [req.user.id],
     });
     conversation.lastMessageAt = new Date();
+    conversation.hiddenFor = []; // a new message brings a deleted chat back for everyone who had deleted it
     await conversation.save();
     if (conversation.type === "direct") {
       const recipientId = conversation.participantIds.find((id) => id !== req.user.id);
-      notifyUsers({
+      // A muted chat sends no push notification (the message still arrives and counts as unread).
+      const muted = (conversation.mutedBy || []).includes(recipientId);
+      if (!muted) notifyUsers({
         recipientIds: recipientId,
         type: "new_message",
         // Push only: a new message shows on the Messages screen (unread counts), not in the
@@ -582,6 +609,13 @@ exports.editMessage = async (req, res) => {
       });
     }
 
+    if (message.unsentAt) {
+      return res.status(400).json({
+        status: "error",
+        message: "This message was unsent",
+      });
+    }
+
     if (message.fileUrl) {
       return res.status(400).json({
         status: "error",
@@ -653,6 +687,13 @@ exports.toggleReaction = async (req, res) => {
       });
     }
 
+    if (message.unsentAt) {
+      return res.status(400).json({
+        status: "error",
+        message: "This message was unsent",
+      });
+    }
+
     const existingIndex = message.reactions.findIndex(
       (reaction) => reaction.userId === req.user.id
     );
@@ -681,5 +722,108 @@ exports.toggleReaction = async (req, res) => {
       status: "error",
       message: "Error updating reaction: " + error.message,
     });
+  }
+};
+
+// ---- Message and chat options -------------------------------------------------------------------
+
+// Loads the conversation and checks the person belongs to it. Returns the conversation, or null after replying.
+const loadMyConversation = async (req, res) => {
+  if (!isValidId(req.params.conversationId)) {
+    res.status(400).json({ status: "error", message: "Invalid conversation id" });
+    return null;
+  }
+  const conversation = await Conversation.findById(req.params.conversationId);
+  if (!conversation || !conversation.participantIds.includes(req.user.id)) {
+    res.status(403).json({ status: "error", message: "Not a participant in this conversation" });
+    return null;
+  }
+  return conversation;
+};
+
+/**
+ * Unsend: the sender takes a message back for everyone. It stays in the chat as "This message was unsent" with no words, file
+ * or reactions. A report already filed keeps its own copy of the message as evidence, so unsending cannot erase one.
+ */
+exports.unsendMessage = async (req, res) => {
+  try {
+    if (!isValidId(req.params.messageId)) {
+      return res.status(400).json({ status: "error", message: "Invalid message id" });
+    }
+    const conversation = await loadMyConversation(req, res);
+    if (!conversation) return;
+
+    const message = await Message.findOne({ _id: req.params.messageId, conversationId: req.params.conversationId });
+    if (!message) return res.status(404).json({ status: "error", message: "Message not found" });
+    if (message.senderId !== req.user.id) {
+      return res.status(403).json({ status: "error", message: "You can only unsend your own messages" });
+    }
+
+    if (!message.unsentAt) {
+      message.unsentAt = new Date();
+      message.text = "";
+      message.fileUrl = undefined;
+      message.reactions = [];
+      await message.save();
+    }
+    res.status(200).json({ status: "success", data: viewMessage(message, { me: req.user.id, conversation }) });
+  } catch (error) {
+    res.status(500).json({ status: "error", message: "Error unsending message: " + error.message });
+  }
+};
+
+/** Delete for me: removes a message from this person's view only. Anyone in the chat can do this to any message. */
+exports.hideMessage = async (req, res) => {
+  try {
+    if (!isValidId(req.params.messageId)) {
+      return res.status(400).json({ status: "error", message: "Invalid message id" });
+    }
+    const conversation = await loadMyConversation(req, res);
+    if (!conversation) return;
+
+    const result = await Message.updateOne(
+      { _id: req.params.messageId, conversationId: req.params.conversationId },
+      { $addToSet: { hiddenFor: req.user.id } }
+    );
+    if (!result || result.matchedCount === 0) return res.status(404).json({ status: "error", message: "Message not found" });
+    res.status(200).json({ status: "success", data: { hidden: true } });
+  } catch (error) {
+    res.status(500).json({ status: "error", message: "Error deleting message: " + error.message });
+  }
+};
+
+/** Mute or unmute a chat for this person: no push notification while muted. */
+exports.toggleMute = async (req, res) => {
+  try {
+    const conversation = await loadMyConversation(req, res);
+    if (!conversation) return;
+    const wasMuted = (conversation.mutedBy || []).includes(req.user.id);
+    conversation.mutedBy = wasMuted ? conversation.mutedBy.filter((id) => id !== req.user.id) : [...(conversation.mutedBy || []), req.user.id];
+    await conversation.save();
+    res.status(200).json({ status: "success", data: { muted: !wasMuted } });
+  } catch (error) {
+    res.status(500).json({ status: "error", message: "Error updating mute: " + error.message });
+  }
+};
+
+/**
+ * Delete chat for me: it leaves this person's list and their history is cleared from now. The other people keep everything.
+ * A new message brings the chat back, starting fresh for the person who deleted it.
+ */
+exports.hideConversation = async (req, res) => {
+  try {
+    const conversation = await loadMyConversation(req, res);
+    if (!conversation) return;
+    if (!(conversation.hiddenFor || []).includes(req.user.id)) {
+      conversation.hiddenFor = [...(conversation.hiddenFor || []), req.user.id];
+    }
+    conversation.clearedAt = [...(conversation.clearedAt || []).filter((entry) => entry.userId !== req.user.id), { userId: req.user.id, at: new Date() }];
+    conversation.pinnedBy = (conversation.pinnedBy || []).filter((id) => id !== req.user.id);
+    await conversation.save();
+    // Nothing from the deleted history should keep counting as unread.
+    await Message.updateMany({ conversationId: req.params.conversationId, readBy: { $ne: req.user.id } }, { $addToSet: { readBy: req.user.id } });
+    res.status(200).json({ status: "success", data: { deleted: true } });
+  } catch (error) {
+    res.status(500).json({ status: "error", message: "Error deleting chat: " + error.message });
   }
 };

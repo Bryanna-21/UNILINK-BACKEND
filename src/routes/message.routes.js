@@ -13,10 +13,14 @@ router.post("/:conversationId/members", auth, ctrl.addMember);
 router.post("/:conversationId/leave", auth, ctrl.leaveConversation);
 
 router.post("/:conversationId/pin", auth, ctrl.togglePin);
+router.post("/:conversationId/mute", auth, ctrl.toggleMute);
+router.delete("/:conversationId", auth, ctrl.hideConversation);
 router.get("/:conversationId/info", auth, ctrl.getConversationInfo);
 router.get("/:conversationId/messages", auth, ctrl.getMessages);
 router.post("/:conversationId/messages", auth, contentLimits.message, requireFeature("messaging"), ctrl.sendMessage);
 router.patch("/:conversationId/messages/:messageId", auth, requireFeature("messaging"), ctrl.editMessage);
 router.post("/:conversationId/messages/:messageId/reactions", auth, ctrl.toggleReaction);
+router.delete("/:conversationId/messages/:messageId", auth, ctrl.unsendMessage);
+router.post("/:conversationId/messages/:messageId/hide", auth, ctrl.hideMessage);
 
 module.exports = router;

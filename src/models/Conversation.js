@@ -23,6 +23,12 @@ const conversationSchema = new mongoose.Schema({
   // readBy, for the same reason: membership in the array IS the
   // state, no separate boolean needed per user.
   pinnedBy: { type: [String], default: [] },
+  // Per-person like pinnedBy: muted chats send no push notification to that person.
+  mutedBy: { type: [String], default: [] },
+  // "Delete chat" for one person: hidden from their list until a new message arrives; clearedAt says from when
+  // their history starts again (older messages stay hidden for them, untouched for everyone else).
+  hiddenFor: { type: [String], default: [] },
+  clearedAt: { type: [{ userId: { type: String, required: true }, at: { type: Date, required: true }, _id: false }], default: [] },
   lastMessageAt: { type: Date, default: Date.now },
   createdAt: { type: Date, default: Date.now },
 });
