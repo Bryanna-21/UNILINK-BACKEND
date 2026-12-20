@@ -188,6 +188,9 @@ exports.startConversation = async (req, res) => {
       if (other && (await peopleService.eitherBlocked(req.user.id, otherUserId))) {
         return res.status(404).json({ status: "error", message: "User not found" });
       }
+      if (other && !other.deletedAt && me?.role !== "superadmin" && !sameUniversity) {
+        return res.status(403).json({ status: "error", message: "You can only message people at your own university." });
+      }
       if (!other || other.deletedAt || (me?.role !== "superadmin" && !sameUniversity)) {
         return res.status(404).json({ status: "error", message: "User not found" });
       }
