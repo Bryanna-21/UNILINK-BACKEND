@@ -519,12 +519,32 @@ exports.sendMessage = async (req, res) => {
     if (!text || !text.trim()) {
       return res.status(400).json({ status: "error", message: "text is required" });
     }
-    const message = await Message.create({
-      conversationId: req.params.conversationId,
-      senderId: req.user.id,
-      text: text.trim(),
-      readBy: [req.user.id],
-    });
+    // A retry of a message that already went through (the phone lost the answer, not the message) must not create a second one.
+    const clientId = typeof req.body.clientId === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(req.body.clientId) ? req.body.clientId : null;
+    const findEarlier = () =>
+      Message.findOne({ conversationId: req.params.conversationId, senderId: req.user.id, clientId });
+    if (clientId) {
+      const earlier = await findEarlier();
+      if (earlier) return res.status(200).json({ status: "success", data: earlier });
+    }
+
+    let message;
+    try {
+      message = await Message.create({
+        conversationId: req.params.conversationId,
+        senderId: req.user.id,
+        text: text.trim(),
+        readBy: [req.user.id],
+        ...(clientId ? { clientId } : {}),
+      });
+    } catch (error) {
+      // Two copies arrived at the same moment: the database kept one, so hand back that one.
+      if (clientId && error && error.code === 11000) {
+        const earlier = await findEarlier();
+        if (earlier) return res.status(200).json({ status: "success", data: earlier });
+      }
+      throw error;
+    }
     conversation.lastMessageAt = new Date();
     conversation.hiddenFor = []; // a new message brings a deleted chat back for everyone who had deleted it
     await conversation.save();

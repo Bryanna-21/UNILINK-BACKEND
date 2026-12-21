@@ -13,6 +13,9 @@ const messageSchema = new mongoose.Schema({
   hiddenFor: { type: [String], default: [] },
   // People whose phone has fetched the message (read implies delivered).
   deliveredTo: { type: [String], default: [] },
+  // Chosen by the sender's phone for each message it sends. If the same message is sent twice (a retry after a dropped
+  // connection), the server recognises it and keeps just one.
+  clientId: { type: String, default: null },
   reactions: {
     type: [
       {
@@ -24,5 +27,10 @@ const messageSchema = new mongoose.Schema({
   },
   createdAt: { type: Date, default: Date.now }
 });
+
+messageSchema.index(
+  { conversationId: 1, senderId: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: "string" } } }
+);
 
 module.exports = mongoose.model("Message", messageSchema);
