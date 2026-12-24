@@ -45,7 +45,7 @@ const build = ({ messages = [], conversation = {}, users = [] } = {}) => {
   stub("src/models/User", { find: () => ({ select: () => ({ lean: async () => users }) }) });
   stub("src/middleware/notifyUsers.middleware", (args) => { calls.notify.push(args); });
   stub("src/services/realtime.service", { publishMessage: (args) => { calls.publish.push(args); } });
-  stub("src/services/people.service", { eitherBlocked: async () => false });
+  stub("src/services/people.service", { blockState: async () => ({ byMe: new Set(), byThem: new Set() }), nicknamesFor: async () => new Map() });
   const ctrlPath = require.resolve(path.join(root, "src/controllers/message.controller"));
   delete require.cache[ctrlPath];
   return { ctrl: require(ctrlPath), msgDocs, conv, calls };

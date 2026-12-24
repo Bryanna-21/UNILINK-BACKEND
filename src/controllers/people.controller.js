@@ -23,3 +23,4 @@ exports.changeUsername = wrap("Username change", (req) => people.changeUsername(
 exports.listBlocks = wrap("List blocks", (req) => people.listBlocks(req.user.id));
 exports.block = wrap("Block user", (req) => people.block(req.user.id, req.params.userId));
 exports.unblock = wrap("Unblock user", (req) => people.unblock(req.user.id, req.params.userId));
+exports.setNickname = wrap("Set nickname", (req) => people.setNickname(req.user.id, req.params.userId, req.body && req.body.nickname));

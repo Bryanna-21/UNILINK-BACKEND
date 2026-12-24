@@ -55,6 +55,7 @@ function createPeopleCore({ repo, now = () => new Date(), random = Math.random, 
   const searchLimiter = createLimiter({ max: cfg.searchPerMinute, windowMs: 60000, now: clock });
   const checkLimiter = createLimiter({ max: cfg.checkPerMinute, windowMs: 60000, now: clock });
   const blockLimiter = createLimiter({ max: cfg.blockPerMinute, windowMs: 60000, now: clock });
+  const nicknameLimiter = createLimiter({ max: cfg.nicknamePerMinute || 60, windowMs: 60000, now: clock });
 
   async function viewerOrNull(viewerId) {
     const me = await repo.userById(viewerId);
@@ -274,9 +275,62 @@ function createPeopleCore({ repo, now = () => new Date(), random = Math.random, 
     return ok(rows.map((r) => byId.get(String(r.blockedId))).filter(Boolean).map(shape));
   }
 
+  // Who blocked whom among `otherIds`, as two sets of ids: the people I blocked (byMe) and the people who blocked me (byThem).
+  async function blockState(me, otherIds) {
+    const ids = [...new Set((otherIds || []).map(String))].filter(Boolean);
+    const byMe = new Set();
+    const byThem = new Set();
+    if (!ids.length) return { byMe, byThem };
+    const rows = await repo.blockRows(String(me), ids);
+    for (const row of rows) {
+      if (String(row.blockerId) === String(me)) byMe.add(String(row.blockedId));
+      else byThem.add(String(row.blockerId));
+    }
+    return { byMe, byThem };
+  }
+
+  // Private nicknames: what `me` calls other people. Returns a Map of targetId to nickname.
+  async function nicknamesFor(me, targetIds) {
+    const ids = [...new Set((targetIds || []).map(String))].filter(Boolean);
+    if (!ids.length) return new Map();
+    const rows = await repo.nicknamesFor(String(me), ids);
+    return new Map(rows.map((row) => [String(row.targetId), row.nickname]));
+  }
+
+  const cleanNickname = (raw) => String(raw == null ? "" : raw).replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+
+  // Give someone a nickname only you see. An empty nickname removes it.
+  async function setNickname(me, targetId, raw) {
+    if (!nicknameLimiter(String(me))) return fail(429, "Too many requests. Please wait a moment.");
+    if (String(me) === String(targetId)) return fail(400, "You can't give yourself a nickname.");
+    const target = await repo.userById(targetId);
+    if (!target || target.deletedAt) return fail(404, "User not found.");
+    const nickname = cleanNickname(raw);
+    if (!nickname) {
+      await repo.removeNickname(String(me), String(target._id));
+      return ok({ nickname: null });
+    }
+    if (nickname.length > 40) return fail(400, "A nickname can be at most 40 characters.");
+    await repo.saveNickname(String(me), String(target._id), nickname);
+    return ok({ nickname });
+  }
+
   const eitherBlocked = (a, b) => repo.isBlockedEitherWay(String(a), String(b));
 
-  return { search, suggest, checkUsername, changeUsername, resolveSignupUsername, block, unblock, listBlocks, eitherBlocked };
+  return {
+    search,
+    suggest,
+    checkUsername,
+    changeUsername,
+    resolveSignupUsername,
+    block,
+    unblock,
+    listBlocks,
+    eitherBlocked,
+    blockState,
+    nicknamesFor,
+    setNickname,
+  };
 }
 
 module.exports = { createPeopleCore, createLimiter };

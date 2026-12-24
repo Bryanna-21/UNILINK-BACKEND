@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 
 const hex = (c) => c.repeat(24);
-const ME = hex("a"), SAME = hex("b"), OTHER_UNI = hex("c"), GONE = hex("d"), BLOCKED = hex("e"), BLOCKED_OTHER_UNI = hex("f"), MISSING = hex("1");
+const ME = hex("a"), SAME = hex("b"), OTHER_UNI = hex("c"), GONE = hex("d"), BLOCKED_BY_ME = hex("e"), BLOCKED_ME = hex("f"), MISSING = hex("1");
 
 const build = () => {
   const root = path.resolve(__dirname, "..");
@@ -16,13 +16,13 @@ const build = () => {
     [SAME]: { deletedAt: null },
     [OTHER_UNI]: { deletedAt: null },
     [GONE]: { deletedAt: new Date() },
-    [BLOCKED]: { deletedAt: null },
-    [BLOCKED_OTHER_UNI]: { deletedAt: null },
+    [BLOCKED_BY_ME]: { deletedAt: null },
+    [BLOCKED_ME]: { deletedAt: null },
   };
   const created = [];
   stub("src/models/User", { findById: (id) => ({ select: async () => users[id] || null }) });
   stub("src/models/Conversation", { findOne: async () => null, create: async (doc) => { created.push(doc); return { _id: "conv1", ...doc }; } });
-  stub("src/services/people.service", { eitherBlocked: async (a, b) => b === BLOCKED || b === BLOCKED_OTHER_UNI });
+  stub("src/services/people.service", { blockState: async () => ({ byMe: new Set([BLOCKED_BY_ME]), byThem: new Set([BLOCKED_ME]) }), nicknamesFor: async () => new Map() });
   const ctrlPath = require.resolve(path.join(root, "src/controllers/message.controller"));
   delete require.cache[ctrlPath];
   return { ctrl: require(ctrlPath), created };
@@ -44,8 +44,14 @@ test("someone at another university can be messaged too (messaging is open acros
   const { ctrl, created } = build();
   const res = await start(ctrl, OTHER_UNI);
   assert.equal(res.code, 201);
-  assert.equal(created.length, 1);
   assert.deepEqual(created[0].participantIds.sort(), [ME, OTHER_UNI].sort());
+});
+
+test("a block does not stop you opening a chat, as in WhatsApp: the rules apply when you send", async () => {
+  const { ctrl, created } = build();
+  assert.equal((await start(ctrl, BLOCKED_BY_ME)).code, 201);
+  assert.equal((await start(ctrl, BLOCKED_ME)).code, 201);
+  assert.equal(created.length, 2);
 });
 
 test("deleted and missing accounts are still 'User not found'", async () => {
@@ -55,16 +61,6 @@ test("deleted and missing accounts are still 'User not found'", async () => {
     assert.equal(res.code, 404, id);
     assert.equal(res.body.message, "User not found");
   }
-});
-
-test("a block is never revealed: blocked people stay 'User not found', at any university", async () => {
-  const { ctrl, created } = build();
-  for (const id of [BLOCKED, BLOCKED_OTHER_UNI]) {
-    const res = await start(ctrl, id);
-    assert.equal(res.code, 404, id);
-    assert.equal(res.body.message, "User not found");
-  }
-  assert.equal(created.length, 0);
 });
 
 test("you cannot message yourself and bad ids are rejected", async () => {

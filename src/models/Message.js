@@ -5,6 +5,10 @@ const messageSchema = new mongoose.Schema({
   senderId: { type: String, required: true },
   text: String,
   fileUrl: String, // for voice notes / file sharing, once uploaded via the same Cloudinary path as other file features
+  // What an attachment is, so the app can draw a picture, a video or a document card (set only when fileUrl is).
+  fileName: String,
+  fileType: String,
+  fileSize: Number,
   readBy: { type: [String], default: [] },
   editedAt: { type: Date, default: null },
   // Unsend: the message keeps its place in the chat but loses its words, file and reactions (see services/messageView.js).

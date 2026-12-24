@@ -25,6 +25,8 @@ const conversationSchema = new mongoose.Schema({
   pinnedBy: { type: [String], default: [] },
   // Per-person like pinnedBy: muted chats send no push notification to that person.
   mutedBy: { type: [String], default: [] },
+  // "Mark as unread": a personal reminder that stays until the person opens the chat.
+  markedUnreadBy: { type: [String], default: [] },
   // "Delete chat" for one person: hidden from their list until a new message arrives; clearedAt says from when
   // their history starts again (older messages stay hidden for them, untouched for everyone else).
   hiddenFor: { type: [String], default: [] },

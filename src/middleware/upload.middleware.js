@@ -105,4 +105,25 @@ const uploadPostMedia = [
   verifyUploadedFiles,
 ];
 
-module.exports = { uploadImage, uploadDocument, uploadPostMedia, verifyUploadedFiles };
+// One photo, video, PDF or Word file for a chat message, in the form field "file". Smaller than a post's limit: a chat file is
+// meant to be shared quickly, and it passes through a phone's data plan on both ends. Errors are answered in plain words.
+const chatMediaUpload = multer({
+  storage,
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  fileFilter: postMediaFilter,
+}).single("file");
+
+const uploadChatMedia = [
+  (req, res, next) =>
+    chatMediaUpload(req, res, (error) => {
+      if (!error) return next();
+      const tooBig = error.code === "LIMIT_FILE_SIZE";
+      return res.status(tooBig ? 413 : 400).json({
+        status: "error",
+        message: tooBig ? "That file is too large. The limit is 25 MB." : error.message || "That file can't be sent.",
+      });
+    }),
+  verifyUploadedFiles,
+];
+
+module.exports = { uploadImage, uploadDocument, uploadPostMedia, uploadChatMedia, verifyUploadedFiles };

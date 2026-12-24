@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const User = require("../models/User");
 const Follow = require("../models/Follow");
 const Block = require("../models/Block");
+const Nickname = require("../models/Nickname");
 const Course = require("../models/Course");
 const { escapeRegex } = require("../utils/username.rules");
 
@@ -159,5 +160,32 @@ module.exports = {
         { followerId: b, followingId: a },
       ],
     });
+  },
+  // Who blocked whom among `otherIds`, from `userId`'s side: rows where I blocked them, or they blocked me.
+  async blockRows(userId, otherIds) {
+    const me = s(userId);
+    const others = otherIds.map(s);
+    return Block.find({
+      $or: [
+        { blockerId: me, blockedId: { $in: others } },
+        { blockedId: me, blockerId: { $in: others } },
+      ],
+    })
+      .select("blockerId blockedId")
+      .lean();
+  },
+
+  async nicknamesFor(ownerId, targetIds) {
+    return Nickname.find({ ownerId: s(ownerId), targetId: { $in: targetIds.map(s) } })
+      .select("targetId nickname")
+      .lean();
+  },
+
+  async saveNickname(ownerId, targetId, nickname) {
+    await Nickname.updateOne({ ownerId: s(ownerId), targetId: s(targetId) }, { $set: { nickname } }, { upsert: true });
+  },
+
+  async removeNickname(ownerId, targetId) {
+    await Nickname.deleteOne({ ownerId: s(ownerId), targetId: s(targetId) });
   },
 };

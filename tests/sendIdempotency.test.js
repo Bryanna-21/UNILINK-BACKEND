@@ -36,7 +36,7 @@ const build = ({ raceOnce = false } = {}) => {
   stub("src/models/Conversation", { findById: async () => conv });
   stub("src/middleware/notifyUsers.middleware", () => { calls.notify += 1; });
   stub("src/services/realtime.service", { publishMessage: () => { calls.publish += 1; } });
-  stub("src/services/people.service", { eitherBlocked: async () => false });
+  stub("src/services/people.service", { blockState: async () => ({ byMe: new Set(), byThem: new Set() }), nicknamesFor: async () => new Map() });
   const ctrlPath = require.resolve(path.join(root, "src/controllers/message.controller"));
   delete require.cache[ctrlPath];
   return { ctrl: require(ctrlPath), stored, calls };
