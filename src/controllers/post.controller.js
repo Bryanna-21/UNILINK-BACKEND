@@ -722,7 +722,7 @@ exports.getLikeStatus = async (req, res) => {
       return res.status(400).json({ status: "error", message: "Invalid post id" });
     }
 
-    const target = await Post.findById(id).select("userId universityId communityId").lean();
+    const target = await Post.findById(id).select("userId universityId communityId audience audienceUniversityIds audienceUserIds").lean();
     if (!target || !(await postAccess.canViewPost(userId, target))) {
       return res.status(404).json({ status: "error", message: "Post not found" });
     }

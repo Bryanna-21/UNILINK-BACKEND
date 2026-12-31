@@ -9,6 +9,13 @@ const { requireFeature } = require("../middleware/featureGuard");
 const { uploadDocument } = require("../middleware/upload.middleware");
 
 // Courses
+const teaches = require("../middleware/courseStaff.middleware").createCourseStaffGuard({
+  Course: require("../models/Course"),
+  Assignment: require("../models/Assignment"),
+  Submission: require("../models/Submission"),
+  CAT: require("../models/CAT"),
+});
+
 router.get("/", auth, unitsCtrl.list);
 router.post("/", auth, ctrl.createCourse);
 // /available must stay above /:id or "available" would be read as a course id.
@@ -27,35 +34,35 @@ router.get("/:courseId/students", auth, ctrl.getStudentsForCourse);
 // routes are edited later.
 router.get("/units/catalog", auth, ctrl.getUnitCatalog);
 router.get("/:courseId/units", auth, ctrl.getUnitsForCourse);
-router.post("/:courseId/units", auth, ctrl.attachUnit);
+router.post("/:courseId/units", auth, teaches("course"), ctrl.attachUnit);
 
 // Assignments
 router.get("/:courseId/assignments", auth, ctrl.getAssignmentsForCourse);
-router.post("/:courseId/assignments", auth, ctrl.createAssignment);
+router.post("/:courseId/assignments", auth, teaches("course"), ctrl.createAssignment);
 router.get("/assignments/:id", auth, ctrl.getAssignmentById);
 
 // Submissions
 router.post("/assignments/:assignmentId/submit", auth, ctrl.submitAssignment);
 router.get("/assignments/:assignmentId/my-submission", auth, ctrl.getMySubmission);
-router.get("/assignments/:assignmentId/submissions", auth, ctrl.getSubmissionsForAssignment);
-router.patch("/submissions/:id/grade", auth, ctrl.gradeSubmission);
+router.get("/assignments/:assignmentId/submissions", auth, teaches("assignment"), ctrl.getSubmissionsForAssignment);
+router.patch("/submissions/:id/grade", auth, teaches("submission"), ctrl.gradeSubmission);
 
 // CATs
 router.get("/:courseId/cats", auth, ctrl.getCatsForCourse);
-router.post("/:courseId/cats", auth, ctrl.createCat);
+router.post("/:courseId/cats", auth, teaches("course"), ctrl.createCat);
 router.get("/cats/:id", auth, ctrl.getCatById);
 
 // Results
-router.post("/cats/:catId/results", auth, ctrl.publishResult);
+router.post("/cats/:catId/results", auth, teaches("cat"), ctrl.publishResult);
 router.get("/cats/:catId/my-result", auth, ctrl.getMyResultForCat);
 
 // Notes
 router.get("/:courseId/notes", auth, resourcesCtrl.getNotesForCourse);
-router.post("/:courseId/notes", auth, requireFeature("uploads"), uploadDocument.single("file"), resourcesCtrl.uploadNote);
+router.post("/:courseId/notes", auth, teaches("course"), requireFeature("uploads"), uploadDocument.single("file"), resourcesCtrl.uploadNote);
 
 // Past Papers
 router.get("/:courseId/past-papers", auth, resourcesCtrl.getPastPapersForCourse);
-router.post("/:courseId/past-papers", auth, requireFeature("uploads"), uploadDocument.single("file"), resourcesCtrl.uploadPastPaper);
+router.post("/:courseId/past-papers", auth, teaches("course"), requireFeature("uploads"), uploadDocument.single("file"), resourcesCtrl.uploadPastPaper);
 
 // Timetable
 router.get("/:courseId/timetable", auth, timetableCtrl.getTimetableForCourse);
@@ -67,5 +74,5 @@ router.delete("/timetable/:timetableId/override", auth, timetableCtrl.deleteMyOv
 // Attendance
 router.post("/:courseId/attendance", auth, attendanceCtrl.signAttendance);
 router.get("/:courseId/attendance/mine", auth, attendanceCtrl.getMyAttendanceForCourse);
-router.get("/:courseId/attendance", auth, attendanceCtrl.getAttendanceForCourse);
+router.get("/:courseId/attendance", auth, teaches("course"), attendanceCtrl.getAttendanceForCourse);
 module.exports = router;
