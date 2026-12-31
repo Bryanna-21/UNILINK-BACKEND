@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { deleteChatFile } = require("../services/chatFileCleanup");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
 const Course = require("../models/Course");
@@ -883,11 +884,13 @@ exports.unsendMessage = async (req, res) => {
     }
 
     if (!message.unsentAt) {
+      const oldFile = message.fileUrl;
       message.unsentAt = new Date();
       message.text = "";
       message.fileUrl = undefined;
       message.reactions = [];
       await message.save();
+      deleteChatFile(message._id, oldFile); // not awaited
     }
     res.status(200).json({ status: "success", data: viewMessage(message, { me: req.user.id, conversation }) });
   } catch (error) {
