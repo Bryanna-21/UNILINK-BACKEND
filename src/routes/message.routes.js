@@ -21,7 +21,7 @@ router.delete("/:conversationId", auth, ctrl.hideConversation);
 router.get("/:conversationId/info", auth, ctrl.getConversationInfo);
 router.get("/:conversationId/messages", auth, ctrl.getMessages);
 router.post("/:conversationId/messages", auth, contentLimits.message, requireFeature("messaging"), ctrl.sendMessage);
-router.post("/:conversationId/media", auth, contentLimits.message, requireFeature("messaging"), uploadChatMedia, ctrl.sendMedia);
+router.post("/:conversationId/media", auth, contentLimits.message, requireFeature("messaging"), require("../middleware/uploadSlots.middleware").uploadSlots(), uploadChatMedia, ctrl.sendMedia);
 router.patch("/:conversationId/messages/:messageId", auth, requireFeature("messaging"), ctrl.editMessage);
 router.post("/:conversationId/messages/:messageId/reactions", auth, ctrl.toggleReaction);
 router.delete("/:conversationId/messages/:messageId", auth, ctrl.unsendMessage);

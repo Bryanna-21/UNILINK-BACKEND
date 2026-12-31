@@ -85,6 +85,9 @@ exports.addListingImage = async (req, res) => {
     if (!listing) {
       return res.status(404).json({ status: "error", message: "Listing not found" });
     }
+    if (listing.sellerId !== req.user.id) {
+      return res.status(403).json({ status: "error", message: "Only the seller can add photos to this listing" });
+    }
     const { uploadBufferToCloudinary } = require("../config/cloudinary");
     const result = await uploadBufferToCloudinary(req.file.buffer, "unilink/listings", "image");
     listing.imageUrls.push(result.secure_url);
