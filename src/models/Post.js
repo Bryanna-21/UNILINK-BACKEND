@@ -96,6 +96,18 @@ const postSchema = new mongoose.Schema({
         default: null,
       },
 
+      // The shape the photo or video is shown in, recorded at upload so the app can size its box before it loads.
+      // Older posts have none (null) and keep the old fixed-height box.
+      width: {
+        type: Number,
+        default: null,
+      },
+
+      height: {
+        type: Number,
+        default: null,
+      },
+
       pageCount: {
         type: Number,
         default: 0,

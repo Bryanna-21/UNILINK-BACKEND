@@ -15,6 +15,7 @@ const {
   renderDocumentBuffer,
 } = require("../utils/documentRenderer");
 const { normalizeAudience, isReshareable } = require("../utils/postAudience");
+const { displaySize } = require("../utils/mediaSize");
 const { encodeCursor, decodeCursor, parseLimit, olderThan } = require("../utils/feedCursor");
 const { removePostLeftovers, trimResharesForAudience } = require("../services/postCleanup");
 const UserNotification = require("../models/UserNotification");
@@ -240,6 +241,7 @@ exports.createPost = async (req, res) => {
               url: result.secure_url,
               type: resourceType,
               publicId: result.public_id,
+              ...displaySize(result),
             };
           })
         );
