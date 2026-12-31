@@ -55,6 +55,9 @@ const userResponseShape = (user) => ({
   universityId: user.universityId,
   campusId: user.campusId || null,
   username: user.username,
+  avatarUrl: user.avatarUrl || null,
+  coverUrl: user.coverUrl || null,
+  bio: user.bio || "",
   // Whether the student already finished academic setup. Without these, a fresh login looked like
   // a brand-new account and the app asked for setup again every time.
   programme: user.programme || null,
@@ -205,6 +208,14 @@ router.get("/universities/:universityId/campuses", async (req, res) => {
   }
 });
 
+// Exact match first; otherwise ignore capitals and stray spaces.
+async function findByEmail(email) {
+  const clean = String(email).trim();
+  const exact = await User.findOne({ email: clean });
+  if (exact) return exact;
+  return User.findOne({ email: new RegExp("^" + clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i") });
+}
+
 // The one answer to a valid registration request, whether or not the address was already taken.
 function registerAnswer(userId, email) {
   return {
@@ -294,7 +305,7 @@ router.post("/register", authLimits.register, async (req, res) => {
 
     // An address that already has an account gets the SAME answer as a new one (registration must not reveal who is a
     // member). The owner is told by email instead, and the id in the answer is a made-up one that leads nowhere.
-    const existingUser = await User.findOne({ email });
+    const existingUser = await findByEmail(email);
     if (existingUser) {
       await bcryptjs.hash(password, 10); // do the same slow work, so the answer takes about as long
       notifyAccountExists({ user: existingUser, send: sendNoticeEmail }); // not awaited
@@ -309,7 +320,7 @@ router.post("/register", authLimits.register, async (req, res) => {
     // will succeed.
     const newUser = await User.create({
       name,
-      email,
+      email: email.trim().toLowerCase(),
       password: hashedPassword,
       universityId,
       campusId: selectedCampusId,
@@ -429,7 +440,7 @@ router.post("/login", authLimits.loginFlood, authLimits.login, async (req, res) 
       return res.status(400).json({ status: "error", message: "Invalid email or password" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await findByEmail(email);
 
     // A self-deleted account is anonymized (email and password are
     // scrambled), so it should never match here; this is a belt-and-braces
@@ -699,7 +710,7 @@ router.post("/forgot-password", authLimits.sendCodeIp, authLimits.sendCode, asyn
       message: "If an account exists for that email, a reset code has been sent.",
     };
 
-    const user = await User.findOne({ email });
+    const user = await findByEmail(email);
     if (!user) {
       // Same response as the success case — do not reveal non-existence.
       return res.status(200).json(genericResponse);
@@ -753,7 +764,7 @@ router.post("/reset-password", authLimits.resetFlood, authLimits.resetPassword, 
       if (!policy.ok) return res.status(400).json({ status: "error", message: policy.message });
     }
 
-    const user = await User.findOne({ email });
+    const user = await findByEmail(email);
     if (!user) {
       // A wrong/expired code and a nonexistent email should look the
       // same to the caller, for the same enumeration-prevention
