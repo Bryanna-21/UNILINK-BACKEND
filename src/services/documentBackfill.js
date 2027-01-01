@@ -79,6 +79,8 @@ function createDocumentBackfill({
     const open = { $not: { $gte: maxAttempts } };
     return {
       $or: [
+        // posts made before documents had a processing status at all
+        { media: { $elemMatch: { type: "document", processingStatus: null, "pages.0": { $exists: false }, renderAttempts: open } } },
         { media: { $elemMatch: { type: "document", processingStatus: "ready", pageCount: { $in: [0, null] }, renderAttempts: open } } },
         { media: { $elemMatch: { type: "document", processingStatus: "failed", renderAttempts: open } } },
         {
