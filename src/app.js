@@ -125,6 +125,7 @@ app.use("/api/emergency", require("./routes/emergencyRing.routes"));
 app.use("/api/emergency", emergencyRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/catalogue", require("./routes/catalogue.routes"));
+app.use("/api/webhooks/twilio", require("./routes/twilioWebhook.routes"));
 app.use("/api/legal", require("./routes/legal.routes"));
 app.use("/api/community", communityRoutes);
 app.use("/api/exams", examRoutes);

@@ -62,6 +62,9 @@ const EmergencyReportSchema = new mongoose.Schema({
       phone: String,
       notifiedAt: { type: Date, default: Date.now },
       smsStatus: { type: String, enum: ["sent", "failed", "not_configured"], default: "not_configured" },
+      sid: String,
+      deliveryStatus: String,
+      errorCode: String,
     },
   ],
 

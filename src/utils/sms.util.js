@@ -42,14 +42,18 @@ async function sendSOSAlert({ contacts, studentName, location }) {
 
   const body = `UniLink SOS Alert: ${studentName} has triggered an emergency alert${location ? ` near ${location}` : ""}. Please check on them immediately.`;
 
+  // Render sets RENDER_EXTERNAL_URL itself. Without a public address, no delivery receipts.
+  const base = process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL;
+  const receipts = base ? { statusCallback: `${base.replace(/\/$/, "")}/api/webhooks/twilio/sms-status` } : {};
+
   const results = [];
   for (const contact of contacts) {
     try {
-      await client.messages.create({ body, from: fromNumber, to: contact.phone });
-      results.push({ name: contact.name, phone: contact.phone, smsStatus: "sent" });
+      const sent = await client.messages.create({ body, from: fromNumber, to: contact.phone, ...receipts });
+      results.push({ name: contact.name, phone: contact.phone, smsStatus: "sent", sid: sent?.sid });
     } catch (error) {
-      console.error(`✗ Failed to SMS trusted contact ${contact.phone}:`, error.message);
-      results.push({ name: contact.name, phone: contact.phone, smsStatus: "failed" });
+      console.error(`✗ Failed to SMS trusted contact ending ${String(contact.phone).slice(-3)}: Twilio code ${error.code || "none"}: ${String(error.message).replace(/\+?\d{7,}/g, "[number]")}`);
+      results.push({ name: contact.name, phone: contact.phone, smsStatus: "failed", errorCode: error.code ? String(error.code) : undefined });
     }
   }
   return results;
