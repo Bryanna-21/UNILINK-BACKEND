@@ -33,8 +33,8 @@ async function main() {
       await mail.sendTransacEmail({
         sender: { name: "UniLink", email: process.env.BREVO_SENDER_EMAIL },
         to: [{ email: u.email }],
-        subject: "Happy New Year from UniLink",
-        textContent: `Hello ${String(u.name || "there").split(" ")[0]},\n\nHappy New Year from UniLink.\n\nStart the year by bringing your class with you. Post your notes, then share them with a classmate.\n\n${WEB}\n\nTo stop these news emails: ${stop}\n`,
+        subject: "Happy New Year! Bring your people to UniLink",
+        textContent: `Hello ${String(u.name || "there").split(" ")[0]},\n\nHappy New Year from UniLink. We wish you a year of good health, good grades and good company.\n\nHelp us start it well:\n\n1. Add a post. Share your notes, a question or a campus update.\n2. Invite your friends. Send them the link below.\n3. Invite your lecturers. Once they have signed up, an admin can give them lecturer access.\n\nJoin or sign in: ${WEB}\n\nSee you on UniLink,\nThe UniLink team\n\nTo stop these news emails: ${stop}\n`,
       });
       if (!only) await User.updateOne({ _id: u._id }, { $set: { newYearEmailAt: new Date() } });
       sent += 1;
