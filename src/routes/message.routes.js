@@ -6,6 +6,12 @@ const { requireFeature } = require("../middleware/featureGuard");
 const { uploadChatMedia } = require("../middleware/upload.middleware");
 
 router.get("/", auth, ctrl.getMyConversations);
+const pushMessage = require("../middleware/messagePush.middleware").createMessagePush({
+  Conversation: require("../models/Conversation"),
+  User: require("../models/User"),
+  send: require("../utils/push.util").sendPushNotification,
+});
+
 router.post("/start", auth, contentLimits.community, requireFeature("messaging"), ctrl.startConversation);
 
 router.get("/course/:courseId", auth, ctrl.getCourseConversation);
@@ -20,8 +26,8 @@ router.post("/:conversationId/unread", auth, ctrl.markUnread);
 router.delete("/:conversationId", auth, ctrl.hideConversation);
 router.get("/:conversationId/info", auth, ctrl.getConversationInfo);
 router.get("/:conversationId/messages", auth, ctrl.getMessages);
-router.post("/:conversationId/messages", auth, contentLimits.message, requireFeature("messaging"), ctrl.sendMessage);
-router.post("/:conversationId/media", auth, contentLimits.message, requireFeature("messaging"), require("../middleware/uploadSlots.middleware").uploadSlots(), uploadChatMedia, ctrl.sendMedia);
+router.post("/:conversationId/messages", auth, pushMessage, contentLimits.message, requireFeature("messaging"), ctrl.sendMessage);
+router.post("/:conversationId/media", auth, pushMessage, contentLimits.message, requireFeature("messaging"), require("../middleware/uploadSlots.middleware").uploadSlots(), uploadChatMedia, ctrl.sendMedia);
 router.patch("/:conversationId/messages/:messageId", auth, requireFeature("messaging"), ctrl.editMessage);
 router.post("/:conversationId/messages/:messageId/reactions", auth, ctrl.toggleReaction);
 router.delete("/:conversationId/messages/:messageId", auth, ctrl.unsendMessage);
