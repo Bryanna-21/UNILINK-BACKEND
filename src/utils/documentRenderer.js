@@ -106,6 +106,35 @@ async function renderPdfPagesAll(pdfPath, outputDir) {
 
 // Long documents are drawn at a lower resolution (a phone does not need 144 dpi for page 60), and only the
 // first MAX_PAGES are drawn.
+// For servers without poppler: draw PDF pages in JavaScript.
+async function popplerMissing() {
+  try {
+    await execFileAsync("pdftoppm", ["-v"], { timeout: 10000 });
+    return false;
+  } catch (error) {
+    return error.code === "ENOENT";
+  }
+}
+
+async function renderPdfInJs(buffer, { onChunk } = {}) {
+  const { pdf } = await import("pdf-to-img");
+  const document = await pdf(Buffer.from(buffer), { scale: 1.5 });
+  const totalPages = document.length;
+  const pageCount = Math.min(totalPages, MAX_PAGES);
+  const pages = [];
+  let batch = [];
+  for (let page = 1; page <= pageCount; page += 1) {
+    batch.push({ page, buffer: await document.getPage(page) });
+    // page 1 and 2 first, then five at a time, so memory stays small
+    if (page === pageCount || page === 2 || (page > 2 && (page - 2) % 5 === 0)) {
+      if (onChunk) await onChunk({ pages: batch, pageCount, totalPages });
+      else pages.push(...batch);
+      batch = [];
+    }
+  }
+  return onChunk ? { pageCount, totalPages } : { pageCount, pages };
+}
+
 const MAX_PAGES = 100;
 const FIRST_CHUNK = 2; // page 1 and 2 reach the screen first
 const CHUNK = 5;
@@ -119,6 +148,10 @@ const dpiFor = (pages) => (pages > 20 ? 110 : 144);
 async function renderDocumentBuffer(buffer, mimeType, originalName = "document", { onChunk } = {}) {
   if (!isSupportedDocumentMimeType(mimeType)) {
     throw new Error(`Unsupported document type: ${mimeType}`);
+  }
+
+  if (mimeType === "application/pdf" && (await popplerMissing())) {
+    return renderPdfInJs(buffer, { onChunk });
   }
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "unilink-document-"));
