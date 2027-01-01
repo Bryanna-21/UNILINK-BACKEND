@@ -7,6 +7,7 @@ const { cloudinary, uploadBufferToCloudinary } = require("../config/cloudinary")
 module.exports = createDocumentBackfill({
   Post: require("../models/Post"),
   render: renderDocumentBuffer,
+  maxAttempts: 6, // lets documents that failed before the PDF fallback try again
   isSupported: isSupportedDocumentMimeType,
   uploadPage: (buffer, folder) => uploadBufferToCloudinary(buffer, folder, "image"),
   signedUrlFor: (publicId) => {
