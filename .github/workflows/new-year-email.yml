@@ -1,0 +1,36 @@
+name: New Year email
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: preview counts, test sends to TEST_EMAIL, send emails everyone
+        type: choice
+        options: [preview, test, send]
+        default: preview
+permissions:
+  contents: read
+concurrency: new-year-email
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev
+      - name: Run
+        env:
+          MODE: ${{ inputs.mode }}
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
+          PUBLIC_API_URL: ${{ secrets.PUBLIC_API_URL }}
+          TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+        run: |
+          case "$MODE" in
+            preview) node scripts/newYearEmail.js ;;
+            test) test -n "$TEST_EMAIL" || { echo "Add the TEST_EMAIL secret"; exit 1; }; node scripts/newYearEmail.js --send --only "$TEST_EMAIL" ;;
+            send) node scripts/newYearEmail.js --send ;;
+          esac
