@@ -1,0 +1,49 @@
+"use strict";
+// Preview:  node scripts/newYearEmail.js
+// Test one: node scripts/newYearEmail.js --send --only you@example.com
+// Send:     node scripts/newYearEmail.js --send
+require("dotenv").config();
+const mongoose = require("mongoose");
+const SibApiV3Sdk = require("sib-api-v3-sdk");
+const User = require("../src/models/User");
+const { sign } = require("../src/utils/unsubscribe");
+
+const API = process.env.PUBLIC_API_URL; // e.g. https://your-backend.onrender.com
+const WEB = "https://unilink-frontend.bryannamanu.workers.dev";
+
+async function main() {
+  const send = process.argv.includes("--send");
+  const i = process.argv.indexOf("--only");
+  const only = i > -1 ? process.argv[i + 1] : null;
+  for (const k of ["MONGO_URI", "JWT_SECRET", "BREVO_API_KEY", "BREVO_SENDER_EMAIL", "PUBLIC_API_URL"]) {
+    if (!process.env[k]) throw new Error(`Missing ${k} in .env`);
+  }
+  SibApiV3Sdk.ApiClient.instance.authentications["api-key"].apiKey = process.env.BREVO_API_KEY;
+  const mail = new SibApiV3Sdk.TransactionalEmailsApi();
+  await mongoose.connect(process.env.MONGO_URI);
+  const filter = { status: "active", isVerified: true, deletedAt: null, removedAt: null, emailOptOut: { $ne: true } };
+  if (only) filter.email = only;
+  else filter.newYearEmailAt = null;
+  const users = await User.find(filter).select("name email").lean();
+  console.log(`${users.length} people would receive this.`);
+  let sent = 0;
+  for (const u of send ? users : []) {
+    const stop = `${API.replace(/\/$/, "")}/api/share/unsubscribe?u=${u._id}&t=${sign(String(u._id))}`;
+    try {
+      await mail.sendTransacEmail({
+        sender: { name: "UniLink", email: process.env.BREVO_SENDER_EMAIL },
+        to: [{ email: u.email }],
+        subject: "Happy New Year from UniLink",
+        textContent: `Hello ${String(u.name || "there").split(" ")[0]},\n\nHappy New Year from UniLink.\n\nStart the year by bringing your class with you. Post your notes, then share them with a classmate.\n\n${WEB}\n\nTo stop these news emails: ${stop}\n`,
+      });
+      if (!only) await User.updateOne({ _id: u._id }, { $set: { newYearEmailAt: new Date() } });
+      sent += 1;
+    } catch (e) {
+      console.error(`Stopped after ${sent}: ${e.message}. Run again to continue.`);
+      break;
+    }
+  }
+  console.log(send ? `Sent ${sent}.` : "Preview only. Nothing was sent.");
+  await mongoose.disconnect();
+}
+main().catch((e) => { console.error(e.message); process.exit(1); });

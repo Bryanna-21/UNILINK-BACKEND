@@ -5,7 +5,7 @@ const twilio = require("twilio");
 const FINAL = ["delivered", "undelivered", "failed"];
 
 // Twilio calls this as a text moves from sent to delivered. Only requests signed with our token count.
-function createStatusHandler({ EmergencyReport, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+function createStatusHandler({ EmergencyReport, alert = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   return async (req, res) => {
     const token = process.env.TWILIO_AUTH_TOKEN;
     const base = process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || "";
@@ -24,6 +24,7 @@ function createStatusHandler({ EmergencyReport, wait = (ms) => new Promise((r) =
             { notifiedContacts: { $elemMatch: { sid, deliveryStatus: { $nin: FINAL } } } },
             { $set: { "notifiedContacts.$.deliveryStatus": status, ...(code ? { "notifiedContacts.$.errorCode": String(code) } : {}) } }
           );
+          if (status === "failed" || status === "undelivered") alert();
           return;
         }
         await wait(3000);
@@ -34,7 +35,15 @@ function createStatusHandler({ EmergencyReport, wait = (ms) => new Promise((r) =
   };
 }
 
-router.post("/sms-status", (req, res) => createStatusHandler({ EmergencyReport: require("../models/EmergencyReport") })(req, res));
+router.post("/sms-status", (req, res) => createStatusHandler({
+  EmergencyReport: require("../models/EmergencyReport"),
+  alert: () => require("../middleware/notifyAdmins.middleware")({
+    type: "emergency_text_failed",
+    title: "An SOS text was not delivered",
+    message: "A trusted contact did not receive an SOS text. Check the report and follow up.",
+    link: "/reports",
+  }),
+})(req, res));
 
 module.exports = router;
 module.exports.createStatusHandler = createStatusHandler;

@@ -169,6 +169,10 @@ const postSchema = new mongoose.Schema({
     default: 0,
   },
 
+  // Public preview link, set only by the author. Hidden from normal post queries.
+  shareToken: { type: String, index: true, sparse: true, select: false },
+  shareJoined: { type: [String], default: [], select: false },
+
   createdAt: {
     type: Date,
     default: Date.now,

@@ -49,7 +49,9 @@ const userSchema = new mongoose.Schema({
       name: { type: String, required: true },
       phone: { type: String, required: true },
       relationship: { type: String, default: "" },
-      createdAt: { type: Date, default: Date.now },
+      emailOptOut: { type: Boolean, default: false },
+  newYearEmailAt: { type: Date, default: null },
+  createdAt: { type: Date, default: Date.now },
     },
   ],
   // Expo push token for this device, registered on login/app-open

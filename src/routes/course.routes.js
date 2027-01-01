@@ -37,9 +37,9 @@ router.get("/:courseId/units", auth, ctrl.getUnitsForCourse);
 router.post("/:courseId/units", auth, teaches("course"), ctrl.attachUnit);
 
 // Assignments
-router.get("/:courseId/assignments", auth, ctrl.getAssignmentsForCourse);
+router.get("/:courseId/assignments", auth, teaches("course", { members: true }), ctrl.getAssignmentsForCourse);
 router.post("/:courseId/assignments", auth, teaches("course"), ctrl.createAssignment);
-router.get("/assignments/:id", auth, ctrl.getAssignmentById);
+router.get("/assignments/:id", auth, teaches("assignmentById", { members: true }), ctrl.getAssignmentById);
 
 // Submissions
 router.post("/assignments/:assignmentId/submit", auth, ctrl.submitAssignment);
@@ -48,16 +48,16 @@ router.get("/assignments/:assignmentId/submissions", auth, teaches("assignment")
 router.patch("/submissions/:id/grade", auth, teaches("submission"), ctrl.gradeSubmission);
 
 // CATs
-router.get("/:courseId/cats", auth, ctrl.getCatsForCourse);
+router.get("/:courseId/cats", auth, teaches("course", { members: true }), ctrl.getCatsForCourse);
 router.post("/:courseId/cats", auth, teaches("course"), ctrl.createCat);
-router.get("/cats/:id", auth, ctrl.getCatById);
+router.get("/cats/:id", auth, teaches("catById", { members: true }), ctrl.getCatById);
 
 // Results
 router.post("/cats/:catId/results", auth, teaches("cat"), ctrl.publishResult);
 router.get("/cats/:catId/my-result", auth, ctrl.getMyResultForCat);
 
 // Notes
-router.get("/:courseId/notes", auth, resourcesCtrl.getNotesForCourse);
+router.get("/:courseId/notes", auth, teaches("course", { members: true }), resourcesCtrl.getNotesForCourse);
 router.post("/:courseId/notes", auth, teaches("course"), requireFeature("uploads"), uploadDocument.single("file"), resourcesCtrl.uploadNote);
 
 // Past Papers
