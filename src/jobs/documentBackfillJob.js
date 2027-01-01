@@ -1,9 +1,9 @@
 "use strict";
 
-// Every 15 minutes, render page images for ONE document that has none (old posts, failed renders).
+// Every minute, render page images for ONE document that has none (old posts, failed renders).
 // Never throws, never keeps the process alive by itself, never runs two at once.
-const FIRST_RUN = 4 * 60 * 1000;
-const EVERY = 15 * 60 * 1000;
+const FIRST_RUN = 60 * 1000;
+const EVERY = 60 * 1000; // still one post at a time, and never two runs together
 
 function start() {
   let running = false;
