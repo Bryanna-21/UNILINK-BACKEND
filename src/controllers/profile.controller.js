@@ -323,11 +323,14 @@ exports.addTrustedContact = async (req, res) => {
     if (!name || !phone) {
       return res.status(400).json({ status: "error", message: "name and phone are required" });
     }
-    const user = await User.findByIdAndUpdate(
-      req.user.id,
+    const user = await User.findOneAndUpdate(
+      { _id: req.user.id, "trustedContacts.4": { $exists: false } }, // five at most: each SOS text costs money
       { $push: { trustedContacts: { name: name.trim(), phone: phone.trim(), relationship: (relationship || "").trim() } } },
       { new: true }
     ).select("trustedContacts");
+    if (!user) {
+      return res.status(409).json({ status: "error", userSafe: true, message: "You can have up to five trusted contacts." });
+    }
     res.status(201).json({ status: "success", data: user.trustedContacts });
   } catch (error) {
     res.status(500).json({ status: "error", message: "Error adding trusted contact: " + error.message });
