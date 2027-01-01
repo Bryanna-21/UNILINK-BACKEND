@@ -39,11 +39,12 @@ async function main() {
       if (!only) await User.updateOne({ _id: u._id }, { $set: { newYearEmailAt: new Date() } });
       sent += 1;
     } catch (e) {
-      console.error(`Stopped after ${sent}: ${e.message}. Run again to continue.`);
+      console.error(`Stopped after ${sent} (mail service status ${e.status || "unknown"}). Run again to continue.`);
+      process.exitCode = 1;
       break;
     }
   }
   console.log(send ? `Sent ${sent}.` : "Preview only. Nothing was sent.");
   await mongoose.disconnect();
 }
-main().catch((e) => { console.error(e.message); process.exit(1); });
+main().catch((e) => { console.error(String(e.message).replace(/[^\s"]+@[^\s"]+/g, "[hidden]")); process.exit(1); });
