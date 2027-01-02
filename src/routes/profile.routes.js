@@ -3,6 +3,7 @@ const ctrl = require("../controllers/profile.controller");
 const auth = require("../middleware/auth.middleware");
 const { uploadDocument, uploadImage } = require("../middleware/upload.middleware");
 
+router.param("userId", require("../middleware/inputGuard.middleware").requireObjectId);
 router.get("/portfolio", auth, ctrl.getMyPortfolio);
 router.patch("/portfolio", auth, ctrl.updateMyPortfolio);
 router.post("/portfolio/resume", auth, uploadDocument.single("file"), ctrl.uploadResume);

@@ -73,6 +73,7 @@ const userResponseShape = (user) => ({
 // never did. Adding it here rather than routing all three at
 // /api/profile/me, since that route is PUT-only (update, not fetch)
 // and returns the same shape updateMyProfile already selects.
+router.param("universityId", require("../middleware/inputGuard.middleware").requireObjectId);
 router.get("/me", authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select(
@@ -337,6 +338,10 @@ router.post("/register", authLimits.register, async (req, res) => {
 
     res.status(201).json(registerAnswer(newUser._id.toString(), newUser.email));
   } catch (error) {
+    // Two sign-ups at the same instant: the database allows one, the others are told to retry.
+    if (error.code === 11000) {
+      return res.status(409).json({ status: "error", userSafe: true, message: "That sign-up is already being processed. Please try again in a moment." });
+    }
     res.status(500).json({
       status: "error",
       message: "Error registering user: " + error.message,
@@ -426,7 +431,7 @@ router.post("/resend-otp", authLimits.sendCodeIp, authLimits.sendCode, async (re
 });
 
 // Login route
-router.post("/login", authLimits.loginFlood, authLimits.login, async (req, res) => {
+router.post("/login", authLimits.loginFlood, authLimits.login, authLimits.loginAccount, async (req, res) => {
   try {
     const { email, password } = req.body;
 
