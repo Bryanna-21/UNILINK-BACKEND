@@ -86,7 +86,11 @@ exports.ask = async (req, res) => {
       return res.status(502).json({
         status: "error",
         userSafe: true,
-        message: "The AI assistant is busy right now. Please try again in a moment.",
+        message: "The AI assistant is busy right now. Please try again in a moment." +
+          // administrators see why, so they can fix it without reading server logs
+          (["admin", "superadmin"].includes(req.user.role)
+            ? ` [${(result.failures || []).map((f) => `${f.provider}: ${f.status} ${String(f.errText).replace(/(sk-|AIza)[\w-]+/g, "[key]").slice(0, 120)}`).join("; ")}]`
+            : ""),
       });
     }
 
