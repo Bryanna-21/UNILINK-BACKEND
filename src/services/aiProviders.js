@@ -9,13 +9,13 @@
 const { chatWithRetry, ENDPOINT: GEMINI_ENDPOINT } = require("./geminiChat");
 
 const OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions";
-const MAX_TOKENS = 600;
+const MAX_TOKENS = 2048;
 
 const PROVIDERS = {
   gemini: {
     endpoint: GEMINI_ENDPOINT,
     key: (env) => env.GEMINI_API_KEY,
-    body: (messages) => ({ model: "gemini-3.6-flash", messages, max_tokens: MAX_TOKENS, temperature: 0.5 }),
+    body: (messages, env) => ({ model: String(env?.GEMINI_MODEL || "").trim() || "gemini-3.6-flash", messages, max_tokens: MAX_TOKENS, reasoning_effort: "low" }),
   },
   openai: {
     endpoint: OPENAI_ENDPOINT,
@@ -50,7 +50,7 @@ async function askAi({ messages, env = process.env, fetchImpl, sleep }) {
       endpoint: provider.endpoint,
       body: provider.body(messages, env),
       delaysMs: hasBackup ? [] : [700, 1600],
-      timeoutMs: hasBackup ? 8000 : 20000,
+      timeoutMs: hasBackup ? 20000 : 30000,
       ...(fetchImpl ? { fetchImpl } : {}),
       ...(sleep ? { sleep } : {}),
     });

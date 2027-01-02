@@ -64,7 +64,7 @@ test("the OpenAI request uses the current parameter names only", async () => {
   await askAi({ messages: MSGS, env: { OPENAI_API_KEY: "o-key" }, ...r });
   const body = r.calls[0].body;
   assert.equal(body.model, "chat-latest");
-  assert.equal(body.max_completion_tokens, 600);
+  assert.equal(body.max_completion_tokens, 2048);
   assert.equal("max_tokens" in body, false);
   assert.equal("temperature" in body, false);
   assert.deepEqual(body.messages, MSGS);
