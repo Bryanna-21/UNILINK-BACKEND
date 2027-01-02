@@ -16,6 +16,7 @@ const teaches = require("../middleware/courseStaff.middleware").createCourseStaf
   CAT: require("../models/CAT"),
 });
 
+router.param("courseId", require("../middleware/inputGuard.middleware").requireObjectId);
 router.get("/", auth, unitsCtrl.list);
 router.post("/", auth, ctrl.createCourse);
 // /available must stay above /:id or "available" would be read as a course id.

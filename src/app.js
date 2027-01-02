@@ -100,6 +100,7 @@ app.use(
 // A key such as "$ne" in the body or query is an attack on the database, never a real request: refuse it here,
 // before any route sees it.
 app.use(rejectOperatorKeys);
+app.use(require("./middleware/inputGuard.middleware").textFields);
 
 // ============================================================
 // REQUEST LOGGING

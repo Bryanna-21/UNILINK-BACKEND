@@ -37,6 +37,7 @@ const view = ({ post, author }, limit) => {
 };
 
 // Turn a link on (author only). Calling again returns the same link and the count.
+router.param("id", require("../middleware/inputGuard.middleware").requireObjectId);
 router.post("/posts/:id", auth, handle(async (req, res) => {
   const post = await Post.findById(req.params.id).select("+shareToken +shareJoined");
   if (!post || String(post.userId) !== String(req.user.id)) return fail(res, 404, "Post not found");

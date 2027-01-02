@@ -70,6 +70,8 @@ const textOf = (v) => (typeof v === "string" ? v.trim().toLowerCase().slice(0, 2
 const authLimits = {
   // Password guessing: 10 per address+email, 300 per address in 15 minutes.
   login: rateLimit({ name: "login", windowMs: 15 * MIN, max: 10, keys: (req) => [`${ip(req)}|${textOf(req.body && req.body.email)}`], message: "Too many sign-in attempts for this account. Please wait 15 minutes and try again." }),
+  // Guesses at one account from many addresses. Set high so a stranger cannot easily lock someone out.
+  loginAccount: rateLimit({ name: "loginAccount", windowMs: 60 * MIN, max: 50, keys: (req) => [`${textOf(req.body && req.body.email)}`], message: "Too many sign-in attempts for this account. Please try again in an hour, or reset your password." }),
   loginFlood: rateLimit({ name: "loginFlood", windowMs: 15 * MIN, max: 300, keys: (req) => [`${ip(req)}`], message: "Too many sign-in attempts from this network. Please wait 15 minutes." }),
   // Code guessing: 10 per account (from anywhere), 200 per address. The code itself is also burned after 5 wrong tries.
   verifyCode: rateLimit({ name: "verify", windowMs: 15 * MIN, max: 10, keys: (req) => [`acct:${textOf(req.body && req.body.userId)}`], message: "Too many code attempts. Please wait 15 minutes and request a new code." }),
